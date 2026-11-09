@@ -213,188 +213,134 @@ struct BodyEnergyComplicationEntryView: View {
     }
 }
 
+// 压力复杂表盘：用 Lulu 的静态表情图表达压力状态。
+// 不使用 StressFace，避免在 widget 进程里加载动画图集和 Canvas 绘制。
 struct StressComplicationEntryView: View {
     @Environment(\.widgetFamily) private var family
 
     let entry: BodyEnergyWidgetProvider.Entry
 
+    private var snapshot: WidgetMetricsSnapshot { entry.snapshot }
+    private var hasData: Bool { snapshot.hasStressData }
+    private var isStale: Bool { hasData && snapshot.isStressStale }
+    private var score: Int { hasData ? min(max(snapshot.stressScore, 0), 100) : 0 }
+    private var scoreText: String { hasData ? "\(score)" : "--" }
+    private var mood: StressMood { hasData ? StressMood(score: score) : .calm }
+    private var tint: Color { hasData ? mood.color : .gray }
+    private var moodTitle: String { hasData ? mood.title : "暂无数据" }
+    private var statusTitle: String { isStale ? "上次 · \(moodTitle)" : moodTitle }
+
     var body: some View {
-        content
-            .widgetURL(URL(string: "bodyenergy://stress"))
+        content.widgetURL(URL(string: "bodyenergy://stress"))
     }
 
     @ViewBuilder
     private var content: some View {
-        if entry.snapshot.hasStressData {
-            dataContent
-        } else {
-            emptyContent
-        }
-    }
-
-    @ViewBuilder
-    private var emptyContent: some View {
         switch family {
         case .accessoryInline:
-            Text("压力暂无数据")
+            Text("压力 \(scoreText) · \(statusTitle)")
+        case .accessoryCircular:
+            circular
         case .accessoryCorner:
-            Image("CapybaraLuluCalm")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 30, height: 30)
-                .widgetLabel { Text("压力暂无数据") }
-        default:
-            HStack(spacing: 6) {
-                Image("CapybaraLuluCalm")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 34, height: 34)
-                Text("压力暂无数据")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var dataContent: some View {
-        switch family {
-        case .accessoryInline:
-            Text("\(entry.snapshot.isStressStale ? "上次压力" : "压力") \(entry.snapshot.stressScore)")
-        case .accessoryCorner:
-            stressCornerGauge
-        case .accessoryRectangular:
-            stressRectangular
+            capybara
+                .padding(2)
+                .widgetLabel {
+                    Gauge(value: Double(score), in: 0...100) {
+                        Text("\(statusTitle) \(scoreText)")
+                    }
+                    .tint(tint)
+                }
 #if os(iOS)
         case .systemSmall:
-            stressSystemSmall
+            systemSmall
         case .systemMedium:
-            stressSystemMedium
+            systemMedium
 #endif
         default:
-            stressRectangular
+            rectangular
         }
     }
 
-    private var stressCornerGauge: some View {
-        HStack(spacing: 2) {
-            StressFace(score: entry.snapshot.stressScore)
-                .frame(width: 24, height: 24)
-
-            Text("\(entry.snapshot.stressScore)")
-                .font(.system(size: 14, weight: .bold, design: .rounded))
-                .foregroundStyle(stressTint)
-        }
-        .widgetLabel {
-            Text(stressMoodTitle)
-        }
+    private var capybara: some View {
+        // 复杂表盘快照限制图片尺寸（约 122pt 以内），必须用缩小版素材。
+        Image(mood.capybaraImageName + "Widget")
+            .resizable()
+            .scaledToFit()
+            .opacity(hasData && !isStale ? 1 : 0.6)
     }
 
-    private var stressRectangular: some View {
+    private var circular: some View {
+        Gauge(value: Double(score), in: 0...100) {
+            Text("压力")
+        } currentValueLabel: {
+            capybara.padding(2)
+        }
+        .gaugeStyle(.accessoryCircularCapacity)
+        .tint(tint)
+    }
+
+    private var rectangular: some View {
         HStack(spacing: 8) {
-            StressFace(score: entry.snapshot.stressScore)
-                .frame(width: 38, height: 38)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("压力")
-                    .font(.system(size: 10, weight: .semibold))
-                Text("\(entry.snapshot.stressScore)")
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
-                    .foregroundStyle(stressTint)
-                Text(stressMoodTitle)
-                    .font(.system(size: 9))
+            capybara.frame(width: 44, height: 44)
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text("压力")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text(scoreText)
+                        .font(.system(size: 22, weight: .bold, design: .rounded))
+                        .widgetAccentable()
+                }
+
+                Gauge(value: Double(score), in: 0...100) { EmptyView() }
+                    .gaugeStyle(.accessoryLinearCapacity)
+                    .tint(tint)
+
+                Text(statusTitle)
+                    .font(.system(size: 10, weight: .medium))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
-            if entry.snapshot.hasData {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("身体电量")
-                        .font(.system(size: 9))
-                        .foregroundStyle(.secondary)
-                    Text("\(entry.snapshot.energyScore)")
-                        .font(.system(size: 18, weight: .bold, design: .rounded))
-                }
-                .padding(.leading, 18)
-            }
         }
-        .padding(.horizontal, 4)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
 #if os(iOS)
-    private var stressSystemSmall: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                StressFace(score: entry.snapshot.stressScore).frame(width: 34, height: 34)
-                Text("压力")
-            }
+    private var systemSmall: some View {
+        VStack(spacing: 6) {
+            capybara.frame(maxHeight: .infinity)
+            Text(scoreText)
+                .font(.system(size: 28, weight: .bold, design: .rounded))
+                .foregroundStyle(tint)
+            Text(statusTitle)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
-
-            Text("\(entry.snapshot.stressScore)")
-                .font(.system(size: 34, weight: .bold, design: .rounded))
-                .foregroundStyle(stressTint)
-
-            Gauge(value: Double(entry.snapshot.stressScore), in: 0...100) {
-                EmptyView()
-            }
-            .tint(stressTint)
-
-            VStack(alignment: .leading, spacing: 2) {
-                compactMetric(title: "评语", value: stressMoodTitle)
-                compactMetric(title: "等级", value: entry.snapshot.stressLevelTitle)
-            }
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .containerBackground(.background.tertiary, for: .widget)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var stressSystemMedium: some View {
-        HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 8) {
-                Label("压力", systemImage: "brain.head.profile")
+    private var systemMedium: some View {
+        HStack(spacing: 16) {
+            capybara.frame(maxWidth: 110)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("压力")
                     .font(.headline)
-
-                Text(stressMoodTitle)
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(stressTint)
-
-                Text("采样于 \(entry.snapshot.stressUpdatedAt, style: .time)")
-                    .font(.caption)
+                Text(scoreText)
+                    .font(.system(size: 40, weight: .bold, design: .rounded))
+                    .foregroundStyle(tint)
+                Gauge(value: Double(score), in: 0...100) { EmptyView() }
+                    .tint(tint)
+                Text(statusTitle)
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
-            }
-
-            Spacer(minLength: 0)
-
-            VStack(alignment: .trailing, spacing: 10) {
-                Text("\(entry.snapshot.stressScore)")
-                    .font(.system(size: 38, weight: .bold, design: .rounded))
-                    .foregroundStyle(stressTint)
-
-                Gauge(value: Double(entry.snapshot.stressScore), in: 0...100) {
-                    EmptyView()
-                }
-                .frame(width: 120)
-                .tint(stressTint)
-
-                HStack(spacing: 12) {
-                    compactMetric(title: "电量", value: entry.snapshot.hasData ? "\(entry.snapshot.energyScore)" : "—")
-                    compactMetric(title: "等级", value: entry.snapshot.stressLevelTitle)
-                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .containerBackground(.background.tertiary, for: .widget)
     }
 #endif
-
-    private var stressTint: Color { StressMood(score: entry.snapshot.stressScore).color }
-
-    private var stressMoodTitle: String {
-        if entry.snapshot.isSampleData { return "示例数据" }
-        let title = StressMood(score: entry.snapshot.stressScore).title
-        return entry.snapshot.isStressStale ? "上次 · " + title : title
-    }
-
 }
 
 private func metricLabel(title: String, value: String, tint: Color) -> some View {
@@ -458,57 +404,20 @@ struct StressComplication: Widget {
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: BodyEnergyWidgetProvider()) { entry in
+            StressComplicationEntryView(entry: entry)
 #if os(watchOS)
-            StressComplicationEntryView(entry: entry)
-                .containerBackground(for: .widget) { Color.black }
+                .containerBackground(for: .widget) { Color.clear }
 #else
-            StressComplicationEntryView(entry: entry)
                 .containerBackground(.background.tertiary, for: .widget)
 #endif
         }
         .configurationDisplayName("压力")
-        .description("显示当前压力值与状态评语。")
+        .description("用 Lulu 的表情显示当前压力状态。")
         .supportedFamilies(stressSupportedFamilies)
     }
 }
 
-private var stressSupportedFamilies: [WidgetFamily] {
-#if os(iOS)
-    return energySupportedFamilies
-#else
-    return [.accessoryInline, .accessoryCorner, .accessoryRectangular]
-#endif
-}
-
-#if os(watchOS)
-private struct StressCircularEntryView: View {
-    let entry: BodyEnergyWidgetProvider.Entry
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Text("压力")
-                .font(.system(size: 10, weight: .medium))
-            Text(entry.snapshot.hasStressData ? "\(entry.snapshot.stressScore)" : "--")
-                .font(.system(size: 24, weight: .bold, design: .rounded))
-        }
-        .widgetURL(URL(string: "bodyenergy://stress"))
-    }
-}
-
-struct StressCircularComplication: Widget {
-    let kind = "StressCircularComplication"
-
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: BodyEnergyWidgetProvider()) { entry in
-            StressCircularEntryView(entry: entry)
-                .containerBackground(for: .widget) { Color.black }
-        }
-        .configurationDisplayName("压力（圆形）")
-        .description("显示当前压力分数。")
-        .supportedFamilies([.accessoryCircular])
-    }
-}
-#endif
+private var stressSupportedFamilies: [WidgetFamily] { energySupportedFamilies }
 
 #Preview(as: .accessoryRectangular) {
     BodyEnergyComplication()
@@ -516,11 +425,42 @@ struct StressCircularComplication: Widget {
     BodyEnergyWidgetEntry(date: .now, snapshot: .preview)
 }
 
+private func stressPreviewEntry(_ score: Int) -> BodyEnergyWidgetEntry {
+    var snapshot = WidgetMetricsSnapshot.preview
+    snapshot.stressScore = score
+    snapshot.stress = StressSnapshot(score: score, levelTitle: StressMood(score: score).title,
+                                     updatedAt: .now, validUntil: .distantFuture, basis: "预览")
+    return BodyEnergyWidgetEntry(date: .now, snapshot: snapshot)
+}
+
 #Preview(as: .accessoryRectangular) {
     StressComplication()
 } timeline: {
-    BodyEnergyWidgetEntry(date: .now, snapshot: .preview)
+    stressPreviewEntry(20)
+    stressPreviewEntry(45)
+    stressPreviewEntry(65)
+    stressPreviewEntry(88)
 }
+
+#Preview(as: .accessoryCircular) {
+    StressComplication()
+} timeline: {
+    stressPreviewEntry(20)
+    stressPreviewEntry(45)
+    stressPreviewEntry(65)
+    stressPreviewEntry(88)
+}
+
+#if os(watchOS)
+#Preview(as: .accessoryCorner) {
+    StressComplication()
+} timeline: {
+    stressPreviewEntry(20)
+    stressPreviewEntry(45)
+    stressPreviewEntry(65)
+    stressPreviewEntry(88)
+}
+#endif
 
 #if os(iOS)
 #Preview(as: .systemSmall) {
@@ -532,6 +472,9 @@ struct StressCircularComplication: Widget {
 #Preview(as: .systemMedium) {
     StressComplication()
 } timeline: {
-    BodyEnergyWidgetEntry(date: .now, snapshot: .preview)
+    stressPreviewEntry(20)
+    stressPreviewEntry(45)
+    stressPreviewEntry(65)
+    stressPreviewEntry(88)
 }
 #endif
