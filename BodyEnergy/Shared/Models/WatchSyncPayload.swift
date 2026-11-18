@@ -40,10 +40,32 @@ struct WatchSyncPayload: Codable, Equatable, Sendable {
     var recommendationActivityType: TrainingActivity? = nil
     var recommendationTargetMinutes: Int? = nil
 
+    var availableScoreValidUntil: Date? {
+        guard availableBatteryAssessment != nil, let validUntil,
+              let healthValidUntil = metrics?.health?.validUntil else { return nil }
+        return min(validUntil, healthValidUntil)
+    }
+
     var availableBatteryAssessment: BatteryAssessment? {
-        guard let batteryAssessment, batteryAssessment.isValid,
+        guard metrics?.health?.scoringVersion == BodyBatteryScorer.algorithmVersion,
+              let batteryAssessment, batteryAssessment.isValid,
+              batteryAssessment.algorithmVersion == BodyBatteryScorer.algorithmVersion,
               Int(batteryAssessment.level.rounded()) == energyScore else { return nil }
         return batteryAssessment
+    }
+
+    func prefersPhoneScore(over other: Self, at now: Date) -> Bool {
+        guard collectionSource == .iPhone, other.collectionSource == .appleWatch,
+              !isSampleData, sampleScenarioTitle == nil, hasScore, statusMessage == nil,
+              let health = metrics?.health, health.isUsable(at: now),
+              let validUntil = availableScoreValidUntil, validUntil >= now,
+              let scoredAt = health.scoredAt, scoredAt <= now,
+              now.timeIntervalSince(scoredAt) <= 15 * 60,
+              let morning = health.morningRecovery else { return false }
+        // Share a recent phone result despite slightly newer Watch queries with
+        // shorter local history. Resending a packet cannot extend this window.
+        // A new sleep cycle on the Watch must still replace the previous night.
+        return other.metrics?.health?.morningRecovery.map { $0.sleepEnd <= morning.sleepEnd } ?? true
     }
 
     var availableStress: StressSnapshot? {
@@ -75,6 +97,18 @@ struct WatchSyncPayload: Codable, Equatable, Sendable {
         metrics.stressScore = availableStress?.score ?? 0
         metrics.stressLevelTitle = availableStress?.levelTitle ?? "暂无评分"
         return metrics
+    }
+
+    func mergingNightlyVitals(_ incoming: NightlyVitals?, at now: Date) -> Self {
+        var result = self
+        let merged = NightlyVitals.merged(metrics?.health?.nightlyVitals, incoming, at: now)
+        guard merged != metrics?.health?.nightlyVitals else { return result }
+        var updatedMetrics = metrics ?? .empty
+        var updatedHealth = updatedMetrics.health ?? .empty
+        updatedHealth.nightlyVitals = merged
+        updatedMetrics.health = updatedHealth
+        result.metrics = updatedMetrics
+        return result
     }
 
     func isNewer(than previous: WatchSyncPayload?) -> Bool {

@@ -23,8 +23,7 @@ final class WatchStressAlertCoordinator: NSObject, UNUserNotificationCenterDeleg
     init(preferences: PreferencesStore, defaults: UserDefaults = .standard) {
         self.preferences = preferences
         self.defaults = defaults
-        state = defaults.data(forKey: "watch.stress.alertState.v1")
-            .flatMap { try? JSONDecoder().decode(StressAlertState.self, from: $0) } ?? StressAlertState()
+        state = defaults.decoded(StressAlertState.self, forKey: "watch.stress.alertState.v1") ?? StressAlertState()
         super.init()
         center.delegate = self
         let breathe = UNNotificationAction(identifier: "bodyenergy.stress.breathe", title: "舒缓呼吸", options: .foreground)
@@ -94,7 +93,7 @@ final class WatchStressAlertCoordinator: NSObject, UNUserNotificationCenterDeleg
     }
 
     private func persist() {
-        if let data = try? JSONEncoder().encode(state) { defaults.set(data, forKey: stateKey) }
+        defaults.setEncoded(state, forKey: stateKey)
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,

@@ -12,6 +12,7 @@ struct InsightsView: View {
     @State private var selectedMetric: InsightMetric = .energy
     @State private var selectedObservationDate: Date?
     @State private var selectedTrendDate: Date?
+    @State private var showsFeedbackEvidence = false
 
     init(appStore: AppStore) {
         self.appStore = appStore
@@ -91,6 +92,8 @@ struct InsightsView: View {
                 #endif
                 todaySection
                 assessmentSection
+                NightlyVitalsView(vitals: appStore.health.nightlyVitals)
+                feedbackSection
                 trendSection
                 weeklySection
                 FitnessAgeView(health: appStore.health)
@@ -163,8 +166,12 @@ struct InsightsView: View {
                     }
                 }
                 .frame(height: insightsChartHeight)
-                Text("\(points.count) 次真实观测 · 空白时段没有记录")
+                Text("\(points.count) 次记录 · 空白时段没有数据")
                     .font(.caption2).foregroundStyle(.secondary)
+                if Set(points.map { $0.assessment?.algorithmVersion ?? 0 }).count > 1 {
+                    Text("这些记录使用过不同的估算规则，分数变化可能包含规则调整的影响。")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
             }
         }
         .insightsCard()
@@ -172,7 +179,32 @@ struct InsightsView: View {
 
     private var assessmentSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(appStore.isScoreStale ? "上次电量变化明细" : "本睡眠周期电量明细")
+            Text("日常精力与运动恢复").font(.headline)
+            Text("电量提供日常恢复与消耗的线索；运动安排还要结合晨间恢复、近期训练负荷和运动后的用力感受。困倦与肌肉恢复可能不同步。")
+                .font(.caption).foregroundStyle(.secondary)
+            Text("这是参考估算，0–100 分不代表体内剩余能量的百分比。具体权重和充放电速率仍需用实际感受与表现验证。")
+                .font(.caption2).foregroundStyle(.secondary)
+            if appStore.health.scoringVersion == BodyBatteryScorer.algorithmVersion,
+               let morning = appStore.health.morningRecovery,
+               let target = morning.sleepHistory?.targetSleepHours, target > 0 {
+                Text("睡眠目标完成度 \(Int((min(1, morning.sleepHours / target) * 100).rounded()))% · \(String(format: "%.1f", morning.sleepHours)) / \(String(format: "%.1f", target)) 小时")
+                    .font(.caption)
+                Text(morning.quality?.title ?? "夜间采样不足")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Text("依据与局限").font(.caption.weight(.semibold))
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("HRV 与自我感受的关联因人和测量方式而异；手表热量和睡眠分期也存在误差。研究支持参考这些信息，并未验证这里的总分公式。")
+                    Link("2025：HRV 与日常感受", destination: URL(string: "https://pubmed.ncbi.nlm.nih.gov/40732543/")!)
+                    Link("2026：夜间 HRV 与自我感受的差异", destination: URL(string: "https://pubmed.ncbi.nlm.nih.gov/41755264/")!)
+                    Link("2026：Apple Watch 测量准确度", destination: URL(string: "https://pubmed.ncbi.nlm.nih.gov/41513748/")!)
+                    Link("2024：腕表睡眠分期与 PSG 对照", destination: URL(string: "https://pubmed.ncbi.nlm.nih.gov/39460013/")!)
+                }.font(.caption2).foregroundStyle(.secondary)
+            }
+            .font(.caption)
+            Divider()
+            Text(appStore.isScoreStale ? "上次电量变化明细" : "本次醒来后的电量变化")
                 .font(.headline)
             if let assessment = appStore.batteryAssessment, assessment.isValid {
                 if let reason = assessment.resetReason {
@@ -183,7 +215,7 @@ struct InsightsView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     componentRow("睡眠补能", value: assessment.sleepCharge)
-                    componentRow("低压静坐补能", value: assessment.restCharge)
+                    componentRow("静坐休息补能", value: assessment.restCharge)
                     componentRow("活动消耗", value: -assessment.activityDrain)
                     componentRow("清醒时间消耗", value: -assessment.awakeDrain)
                     componentRow("压力消耗", value: -assessment.stressDrain)
@@ -195,21 +227,95 @@ struct InsightsView: View {
                         componentRow("最终变化", value: assessment.level - previous)
                     }
                 }
-                Text(assessment.anchorDate == nil ? "单位为电量分；这是旧算法留下的历史明细。" : "单位为电量分；从晨间起点按实际区间重算，重复同步不重复记账。缺测压力不外推为整段压力。")
+                Text(assessment.anchorDate == nil ? "这是旧版本保存的电量变化记录。" : "从醒来时的电量开始计算，单位为分。没有记录的时段不计入压力变化。")
                     .font(.caption2).foregroundStyle(.secondary)
             } else {
-                Text("尚无可解释的变化明细，等待下一次有效电量观测。")
+                Text("暂无电量变化明细，数据更新后会显示。")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if let load = appStore.health.trainingLoad {
                 Divider()
-                Text(load.score.map { "今日心血管训练负荷 \($0) / 100" } ?? "今日训练心率覆盖不足，暂不评分")
+                Text(load.score.map { "今日运动负荷 \($0) / 100" } ?? "运动心率记录不足，暂不评分")
                     .font(.subheadline)
-                Text(load.workoutSeconds == 0 ? "今日暂无已记录的运动。" : "已记录运动 \(Int((load.workoutSeconds / 60).rounded())) 分钟 · 心率覆盖 \(Int((load.coverage * 100).rounded()))%。仅累计有效心率区间，不含肌肉负荷。")
+                Text(load.workoutSeconds == 0 ? "今日暂无已记录的运动。" : "已记录运动 \(Int((load.workoutSeconds / 60).rounded())) 分钟 · 心率覆盖 \(Int((load.coverage * 100).rounded()))%。根据有心率记录的时段计算，不包含肌肉疲劳。")
+                    .font(.caption2).foregroundStyle(.secondary)
+                if !load.isReliable {
+                    Text("运动心率记录不完整，今天先按轻活动安排。")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if let target = appStore.trainingTarget {
+                Divider()
+                Text("今日建议负荷 \(target.lowerScore)–\(target.upperScore) / 100")
+                    .font(.subheadline)
+                Text(target.remainingWeightedMinutes.map { $0 < 10 ? "今天的运动量已达到建议范围，可以休息了" : "剩余运动量约相当于 \(Int($0 / 3)) 分钟中等强度活动" } ?? "心率记录不足，暂时无法估算剩余运动量")
+                    .font(.caption).foregroundStyle(.secondary)
+                Text(target.reason).font(.caption2).foregroundStyle(.secondary)
+                if let history = appStore.health.trainingHistory {
+                    Text("近 28 天有 \(history.recordedDays) 天记录，其中近 7 天有 \(history.recentRecordedDays) 天。")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            if let calibration = appStore.health.batteryCalibration {
+                Divider()
+                Text(calibration.recordedDays < 7 ? "活动记录还不够，暂按默认值估算消耗" : "活动消耗估算已参考你 \(calibration.recordedDays) 天的记录")
+                    .font(.caption).foregroundStyle(.secondary)
+                Text("会按你平时的活动量小幅调整，幅度不超过默认值的 20%。感受记录不会直接改变分数。")
                     .font(.caption2).foregroundStyle(.secondary)
             }
         }
         .insightsCard()
+    }
+
+    private var feedbackSection: some View {
+        let sleepingDates = Set((appStore.historyRecords.map(\.health) + [appStore.health]).compactMap { health -> Date? in
+            guard let measurement = health.pressureMeasurement, measurement.isSleeping else { return nil }
+            return measurement.sampledAt
+        })
+        let feedback = BatteryFeedbackSummary.assess(checkIns: activities.records,
+            levels: appStore.batteryTimeline, pressures: appStore.pressureSamples,
+            pressureMetric: pressureMetric, sleepingPressureDates: sleepingDates, now: .now)
+        return VStack(alignment: .leading, spacing: 12) {
+            Label("感受与评分对照", systemImage: "person.text.rectangle")
+                .font(.headline)
+            Text("近 28 天记录了 \(feedback.feedbackCount) 次感受。")
+                .font(.caption).foregroundStyle(.secondary)
+            Text("电量：\(feedback.energyPairedCount) 次有对应评分 / \(feedback.energyFeedbackCount) 次感受 · 共 \(feedback.energyRecordedDays) 天")
+                .font(.subheadline)
+            feedbackRow("疲惫时的电量", group: feedback.tired)
+            feedbackRow("还不错时的电量", group: feedback.okay)
+            Divider()
+            Text("压力（\(pressureMetric.title)）：\(feedback.pressurePairedCount) 次有对应评分 / \(feedback.pressureFeedbackCount) 次感受 · 共 \(feedback.pressureRecordedDays) 天")
+                .font(.subheadline)
+            feedbackRow("紧绷时的压力", group: feedback.tense)
+            feedbackRow("放松时的压力", group: feedback.relaxed)
+            Text("看看你记录这些感受时，评分通常是多少。平均分不是准确率，也不会改变后续评分。")
+                .font(.caption2).foregroundStyle(.secondary)
+            Button {
+                showsFeedbackEvidence.toggle()
+            } label: {
+                Label("如何对照", systemImage: showsFeedbackEvidence ? "chevron.up" : "chevron.down")
+            }
+            .buttonStyle(.plain).font(.caption)
+            .accessibilityValue(showsFeedbackEvidence ? "已展开" : "已收起")
+            if showsFeedbackEvidence {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("使用记录感受前 30 分钟内的电量、15 分钟内的压力；每条评分只用一次。找不到对应评分时留空。")
+                    Text("这里比较的是历史测量记录，评分不一定在你记录感受时已经显示。已知睡眠中的压力记录会被排除，但有些历史记录无法判断是否处于睡眠。这些感受选项不等同于专业压力量表。")
+                    Link("参考研究：HRV 与压力感受", destination: URL(string: "https://pubmed.ncbi.nlm.nih.gov/35925662/")!)
+                    Link("参考研究：运动疲劳与恢复感受", destination: URL(string: "https://pubmed.ncbi.nlm.nih.gov/38956784/")!)
+                }.font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .insightsCard()
+    }
+
+    private func feedbackRow(_ title: String, group: BatteryFeedbackSummary.Group) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.caption)
+            Text(group.averageScore.map { "平均 \(String(format: "%.1f", $0)) 分 · \(group.count) 次配对" } ?? "暂无可配对观测")
+                .font(.caption).foregroundStyle(.secondary)
+        }
     }
 
     private var trendSection: some View {
@@ -432,13 +538,13 @@ struct InsightsView: View {
                         Text("此前压力 \(sample.score) 分 · \(sample.metric.title)")
                             .font(.caption)
                     } else {
-                        Text("前 2 小时内没有可匹配的有效压力采样")
+                        Text("此前 2 小时没有可对应的压力记录")
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
-            Text("感受与采样并排回看，缺少压力记录时保留为空。")
+            Text("可以一起回看感受和压力记录，没有对应数据时留空。")
                 .font(.caption2).foregroundStyle(.secondary)
         }
         .insightsCard()
@@ -447,10 +553,10 @@ struct InsightsView: View {
     private var explanationSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("这些数值表示什么").font(.headline)
-            Text("电量：0–100 的估算储备，随着睡眠、活动、清醒时长与有效压力观测变化。")
-            Text("恢复：主睡眠结束后的独立评分，使用睡眠内 SDNN 和心率；白天新采样不会改写晨间状态。")
-            Text("压力：相对个人常态的身体压力估算。SDNN 与 RMSSD 分别使用自己的基线，也与主观感受有所不同。")
-            Text("图表显示实际留下的记录，未记录时段与日期留空。有效天数反映统计的数据覆盖度。")
+            Text("电量：用 0–100 分概括身体状态，会随睡眠、活动、清醒时间和压力记录变化。")
+            Text("恢复：根据本次睡眠、睡眠中的 SDNN 和心率估算，白天的新读数不会改变这次恢复分。")
+            Text("压力：根据身体数据与平时水平的差异估算，不一定和你的感受一致。SDNN 与 RMSSD 分开比较。")
+            Text("图表只显示有记录的时段和日期，空白表示没有数据。")
         }
         .font(.caption)
         .fixedSize(horizontal: false, vertical: true)

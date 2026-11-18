@@ -56,7 +56,7 @@ struct AppSettingsView: View {
                             }
                         }))
                     }
-                    Text("偏好用于选择活动方式，今天的电量与恢复状态仍决定强度上限。").font(.caption).foregroundStyle(.secondary)
+                    Text("按你的偏好选择活动，强度会参考当天的电量和恢复。").font(.caption).foregroundStyle(.secondary)
                 }
                 Section("恢复目标") {
                     #if os(watchOS)
@@ -78,7 +78,7 @@ struct AppSettingsView: View {
                     Stepper("睡眠目标 \(store.settings.sleepGoalHours.formatted()) 小时", value: value(\.sleepGoalHours), in: 6...10, step: 0.5)
                     #endif
                     timePicker("准备入睡", key: \.bedtimeMinutes)
-                    Text("目标可自由调整，休息日可暂停。睡眠目标用于习惯记录，评分仍使用原有模型。").font(.caption).foregroundStyle(.secondary)
+                    Text("目标可随时调整，休息日可以暂停打卡。").font(.caption).foregroundStyle(.secondary)
                 }
                 Section("呼吸与手表反馈") {
                     Picker("呼吸时长", selection: value(\.breathingMinutes)) {
@@ -96,7 +96,7 @@ struct AppSettingsView: View {
                     Text("在手表中允许通知后，压力状态提醒会自动生效。")
                         .font(.caption).foregroundStyle(.secondary)
                     #endif
-                    Text("根据你的个人压力状态自动提醒放松或提示轻松；电量充足时提示元气足。免打扰时段内保持安静，并避免频繁重复提醒。")
+                    Text("压力或电量状态变化时会提醒你。免打扰时段不发送通知，也不会频繁重复提醒。")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("定时提醒") {

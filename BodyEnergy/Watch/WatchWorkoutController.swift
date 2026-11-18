@@ -29,6 +29,7 @@ final class WatchWorkoutController: NSObject, ObservableObject {
     private var collectionEnded = false
     private var saveNeedsConfirmation = false
     private var pendingFeeling: BodyFeeling?
+    private var pendingExertion: Int?
     private var finishContinuation: CheckedContinuation<ActivityRecord?, Never>?
     private var saveTask: Task<Void, Never>?
     private let confirmationKey = "watch.workout.awaitingConfirmation.v1"
@@ -101,7 +102,7 @@ final class WatchWorkoutController: NSObject, ObservableObject {
         session.resume()
     }
 
-    func finish(feeling: BodyFeeling? = nil) async -> ActivityRecord? {
+    func finish(feeling: BodyFeeling? = nil, perceivedExertion: Int? = nil) async -> ActivityRecord? {
         guard !isStarting, !isSaving, let session, builder != nil else {
             if !hasSession { errorMessage = "当前没有可保存的系统运动。请恢复上次运动或放弃中断的记录。" }
             return nil
@@ -109,6 +110,7 @@ final class WatchWorkoutController: NSObject, ObservableObject {
         isSaving = true
         errorMessage = nil
         pendingFeeling = feeling ?? pendingFeeling
+        pendingExertion = perceivedExertion
         if endedAt == nil { endedAt = Date.now }
         return await withCheckedContinuation { continuation in
             finishContinuation = continuation
@@ -120,10 +122,11 @@ final class WatchWorkoutController: NSObject, ObservableObject {
         }
     }
 
-    func retrySave(feeling: BodyFeeling? = nil) async -> ActivityRecord? {
+    func retrySave(feeling: BodyFeeling? = nil, perceivedExertion: Int? = nil) async -> ActivityRecord? {
         guard canRetrySave else { return nil }
+        pendingExertion = perceivedExertion
         if saveNeedsConfirmation { return await confirmSavedRecord(feeling: feeling) }
-        return await finish(feeling: feeling)
+        return await finish(feeling: feeling, perceivedExertion: perceivedExertion)
     }
 
     private func confirmSavedRecord(feeling: BodyFeeling?) async -> ActivityRecord? {
@@ -341,7 +344,7 @@ final class WatchWorkoutController: NSObject, ObservableObject {
         let metrics = WorkoutMetrics(averageHeartRate: averageHeartRate.flatMap { $0.isFinite && $0 > 0 ? $0 : nil },
                                      activeEnergyKcal: energy.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil },
                                      healthWorkoutID: workout.uuid)
-        return store?.finish(feeling: pendingFeeling, now: workout.endDate, workoutMetrics: metrics)
+        return store?.finish(feeling: pendingFeeling, now: workout.endDate, workoutMetrics: metrics, perceivedExertion: pendingExertion)
     }
 
     private func completeSave(_ record: ActivityRecord?) {
@@ -372,6 +375,7 @@ final class WatchWorkoutController: NSObject, ObservableObject {
     }
 
     private func clearSession(discard: Bool) {
+        pendingExertion = nil
         if discard, confirmationMatchesExternalID() {
             UserDefaults.standard.removeObject(forKey: confirmationKey)
         }

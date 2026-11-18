@@ -118,6 +118,25 @@ struct StressReading: Equatable, Sendable {
 }
 
 struct StressAnalyzer {
+    static func mergedMeasurements(_ local: [PressureMeasurement], _ synced: [PressureMeasurement], through now: Date) -> [PressureMeasurement] {
+        struct Key: Hashable {
+            var date: Date
+            var metric: String
+            var source: String?
+        }
+        let analyzer = StressAnalyzer()
+        var values: [Key: PressureMeasurement] = [:]
+        for sample in local + synced where sample.sampledAt <= now && sample.sampledAt >= now.addingTimeInterval(-36 * 3600)
+            && analyzer.isValid(measurement: sample) {
+            values[Key(date: sample.sampledAt, metric: sample.metric.rawValue, source: sample.sourceIdentifier)] = sample
+        }
+        return values.values.sorted {
+            if $0.sampledAt != $1.sampledAt { return $0.sampledAt < $1.sampledAt }
+            if $0.metric != $1.metric { return $0.metric.rawValue < $1.metric.rawValue }
+            return ($0.sourceIdentifier ?? "") < ($1.sourceIdentifier ?? "")
+        }
+    }
+
     private static let heartRatePairingWindow: TimeInterval = 30 * 60
     static let pressureSampleMaxAge: TimeInterval = 6 * 3600
     // Product calibration, not diagnostic thresholds. A usual reading maps to 40;

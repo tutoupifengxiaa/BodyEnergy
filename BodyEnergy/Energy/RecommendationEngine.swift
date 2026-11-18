@@ -1,26 +1,70 @@
 import Foundation
 
+struct TrainingTargetScorer {
+    func assess(health: HealthSnapshot, energyScore: Int, goal: TrainingGoal = .maintain,
+                lastStrengthEnd: Date? = nil, subjectiveLoad: Double = 0, feelingTired: Bool = false,
+                now: Date = .now) -> DailyTrainingTarget? {
+        guard health.scoringVersion == BodyBatteryScorer.algorithmVersion,
+              let morning = health.morningRecovery, morning.isValid(at: now),
+              let load = health.trainingLoad, load.measuredThrough <= now,
+              now.timeIntervalSince(load.measuredThrough) <= 6 * 3600,
+              Calendar.current.isDate(load.dayStart, inSameDayAs: now) else { return nil }
+        let history = health.trainingHistory
+        let personalized = (history?.recordedDays ?? 0) >= 14 && (history?.recentRecordedDays ?? 0) >= 4
+        let reliable = morning.quality?.supportsTraining == true && load.isReliable
+        var upper = personalized ? (history?.usualDailyWeightedMinutes ?? 90).clamped(to: 45...180) : 60
+        upper *= morning.score >= 75 ? 1.2 : morning.score >= 55 ? 1 : 0.5
+        upper *= goal == .restore ? 0.5 : goal == .progress ? 1.15 : 1
+        if energyScore < 45 { upper *= 0.6 }
+        var reasons: [String] = []
+        if !reliable || !personalized {
+            upper = min(upper, 60)
+            reasons.append("个人记录还不够，先减少运动量")
+        }
+        if let history, history.consecutiveHighDays >= 2 ||
+            (personalized && history.recentDailyWeightedMinutes > max(60, history.usualDailyWeightedMinutes * 1.3)) {
+            upper *= 0.7
+            reasons.append("近期训练负担偏高")
+        }
+        if (morning.sleepHistory?.debtHours ?? 0) >= 6 { upper *= 0.8; reasons.append("近期睡眠不足") }
+        if feelingTired { upper *= 0.6; reasons.append("你最近记录了疲惫感受") }
+        let strengthEnd = [lastStrengthEnd, history?.lastStrengthEnd].compactMap { $0 }.max()
+        let avoidStrength = strengthEnd.map { $0 <= now && now.timeIntervalSince($0) < 48 * 3600 } ?? false
+        if avoidStrength { reasons.append("近期已做力量训练，优先安排其他轻活动") }
+        if subjectiveLoad >= 240 { upper *= 0.7; reasons.append("你最近记录的运动比较吃力") }
+        upper = upper.clamped(to: 15...300)
+        // Do not subtract a partial observation from a daily target and present
+        // the difference as spare capacity. Muscular/RPE load stays a separate signal.
+        let remaining = load.isReliable ? max(0, upper - load.weightedMinutes) : nil
+        if !load.isReliable { reasons.append("运动心率记录不完整，暂不估算剩余运动量") }
+        if remaining == 0 { reasons.append("已达到今日建议负荷") }
+        return DailyTrainingTarget(lowerWeightedMinutes: upper * 0.6, upperWeightedMinutes: upper,
+            remainingWeightedMinutes: remaining, isConservative: goal == .restore || !reliable || !personalized || feelingTired || energyScore < 45,
+            avoidStrength: avoidStrength, reason: reasons.isEmpty ? "结合晨间恢复、近期训练与当前电量" : reasons.joined(separator: "；"))
+    }
+}
+
 struct RecommendationEngine {
     func plan(for scores: EnergyScores, on date: Date = .now) -> WorkoutRecommendation {
         guard scores.trainingLoadAvailable else { return .generalActivity }
-        let alternateDay = (Calendar.current.ordinality(of: .day, in: .era, for: date) ?? 0).isMultiple(of: 2)
+        guard scores.recoveryReliable else { return gentleTraining }
 
         switch scores.energyScore {
         case 75...100:
             if scores.recoveryScore < 70 || scores.trainingLoadScore >= 70 {
                 return steadyTraining
             }
-            return alternateDay ? strengthTraining : intervalTraining
+            return moderateCardio
         case 45..<75:
             if scores.recoveryScore < 55 || scores.trainingLoadScore >= 70 {
                 return gentleTraining
             }
-            return alternateDay ? moderateCardio : lightStrength
+            return moderateCardio
         default:
             if scores.recoveryScore < 35 || scores.trainingLoadScore >= 70 {
                 return activeRest
             }
-            return alternateDay ? easyWalk : mobilityTraining
+            return easyWalk
         }
     }
 
@@ -28,21 +72,29 @@ struct RecommendationEngine {
         plan(for: scores, on: date).summary
     }
 
-    func plan(for scores: EnergyScores, preferences: TrainingPreferences, on date: Date = .now) -> WorkoutRecommendation {
+    func plan(for scores: EnergyScores, preferences: TrainingPreferences, on date: Date = .now,
+              target: DailyTrainingTarget? = nil) -> WorkoutRecommendation {
         guard scores.trainingLoadAvailable else { return .generalActivity }
+        if let remaining = target?.remainingWeightedMinutes, remaining < 10 {
+            var rest = activeRest
+            rest.summary = "今天的运动量已达到建议范围，可以休息了；想动一动时可以慢走或轻轻拉伸。"
+            rest.purposeText = target?.reason ?? rest.purposeText
+            return rest
+        }
         var base = plan(for: scores, on: date)
-        let recovering = scores.energyScore < 45 || scores.recoveryScore < 55 || scores.trainingLoadScore >= 70
+        let recovering = !scores.recoveryReliable || target?.isConservative == true || scores.energyScore < 45 || scores.recoveryScore < 55 || scores.trainingLoadScore >= 70
         let restDay = base.title == "主动休息日"
         let originalActivity: TrainingActivity = base.title.contains("力量") ? .strength :
             (base.title.contains("舒展") || base.title.contains("拉伸") || restDay ? .mobility : .walking)
-        let selected = TrainingActivity.allCases.filter { preferences.preferredActivities.contains($0) }
+        let selected = TrainingActivity.allCases.filter { preferences.preferredActivities.contains($0) && !($0 == .strength && target?.avoidStrength == true) }
         let activity: TrainingActivity
         if recovering {
             activity = selected.contains(.mobility) && !selected.contains(.walking) ? .mobility : .walking
         } else {
             activity = selected.contains(originalActivity) || selected.isEmpty ? originalActivity : selected[0]
         }
-        let minutes = min(max(10, preferences.availableMinutes), restDay ? 15 : recovering ? 25 : 45)
+        let available = target?.remainingWeightedMinutes.map { max(5, Int($0 / (recovering ? 1 : 3))) } ?? 45
+        let minutes = min(max(10, preferences.availableMinutes), restDay ? 15 : recovering ? 25 : 45, available)
         base.activityType = restDay ? .mobility : activity
         base.targetMinutes = minutes
         base.durationText = restDay ? "可选 \(minutes) 分钟" : "约 \(minutes) 分钟"
@@ -56,13 +108,15 @@ struct RecommendationEngine {
         let warmup = min(5, max(2, minutes / 5))
         let cooldown = min(5, max(2, minutes / 5))
         let main = minutes - warmup - cooldown
+        if recovering { base.intensityText = "低强度" }
         base.title = recovering ? "轻松\(activity.title)与恢复" : "\(activity.title)训练"
         base.summary = "今天可用约 \(minutes) 分钟\(activity.title)，按\(base.intensityText)安排，感觉疲惫时缩短或休息。"
-        base.purposeText = recovering ? "以恢复为主，用舒适的\(activity.title)保持日常活动，控制额外消耗。" :
-            (activity == .strength ? "用从容的力量练习维持肌力和动作协调，保留恢复余量。" :
-             activity == .mobility ? "通过柔和活动关节与舒展维持舒适的活动范围。" : "用稳定的\(activity.title)维持心肺活动，按今天的恢复状态控制总量。")
+        base.purposeText = recovering ? "今天以休息为主，想活动时可以轻松\(activity.title)。" :
+            (activity == .strength ? "做些轻力量练习，保持动作稳定，别练得太累。" :
+             activity == .mobility ? "轻轻活动关节和拉伸，以舒适为准。" : "保持均匀节奏\(activity.title)，觉得累时缩短时间。")
         base.cautionText = "感觉明显疲惫时降低强度或休息；出现胸闷、头晕或疼痛时停止活动。" +
             (activity == .strength ? "动作质量优先，不追求最大重量。" : activity == .mobility ? "只在舒适范围内移动，不勉强拉伸。" : "以仍能完整交谈为准，不追求冲刺。")
+        if let target { base.purposeText += "\n" + target.reason }
         let movement: String
         switch activity {
         case .walking: movement = "在平地步行 \(main) 分钟，以仍能完整交谈的速度为准，不追求步数或配速。"
@@ -87,7 +141,7 @@ struct RecommendationEngine {
             summary: "今天可做全身力量：动态热身、基础动作和放缓整理，约 35–45 分钟。",
             durationText: "35 到 45 分钟",
             intensityText: "中等强度",
-            purposeText: "身体电量和恢复较充足，可以安排完整的肌力练习；动作质量比增加重量更重要。",
+            purposeText: "电量和恢复评分较高，可以按计划练力量，先把动作做好。",
             cautionText: "如果最近已练过同一肌群，可改做轻松有氧；热身后感觉不适时减少组数或停止。",
             steps: [
                 "热身 8 分钟：轻快走 3 分钟，再活动髋、踝和肩背。",
@@ -121,7 +175,7 @@ struct RecommendationEngine {
             summary: "今天适合控制总量，安排 25–35 分钟步行、骑行或椭圆机。",
             durationText: "25 到 35 分钟",
             intensityText: "低到中等强度",
-            purposeText: "身体电量尚可，但恢复或当前活动负担提示宜采用更平稳的训练节奏。",
+            purposeText: "今天保持均匀节奏，控制运动量。",
             cautionText: "以能完整交谈的节奏为准；若热身后仍明显疲劳，可缩短主训练或改为休息。",
             steps: [
                 "先慢走或低速骑行 5 分钟，逐步提高活动量。",
@@ -139,7 +193,7 @@ struct RecommendationEngine {
             durationText: "25 到 35 分钟",
             intensityText: "中等强度",
             purposeText: "维持规律的心肺活动，同时控制运动总量。",
-            cautionText: "以仍能完整交谈为宜；如果呼吸持续急促或主观疲劳明显，就放慢或缩短时间。",
+            cautionText: "以仍能完整交谈为宜；如果一直喘得厉害或明显觉得累，就放慢或缩短时间。",
             steps: [
                 "用 5–8 分钟慢走或低速骑行热身。",
                 "主训练 15–20 分钟：快走、骑行或慢速游泳任选其一，保持呼吸稍快但能完整交谈。",
@@ -155,7 +209,7 @@ struct RecommendationEngine {
             summary: "今天可做 25–35 分钟轻力量训练，以熟悉的动作为主。",
             durationText: "25 到 35 分钟",
             intensityText: "低到中等强度",
-            purposeText: "在不过度消耗的前提下维持肌力和动作协调。",
+            purposeText: "做些轻力量练习，保持动作稳定。",
             cautionText: "先选能从容完成的动作；出现疼痛或动作明显变形时停止该动作。",
             steps: [
                 "热身约 7 分钟：原地踏步或慢走，再活动肩、髋和踝。",
@@ -172,7 +226,7 @@ struct RecommendationEngine {
             summary: "今天先以恢复为主，安排约 20–25 分钟轻活动。",
             durationText: "20 到 25 分钟",
             intensityText: "轻强度",
-            purposeText: "恢复分数或当前活动负担提示宜放慢节奏，保持舒适的日常活动即可。",
+            purposeText: "今天放慢节奏，做些轻松的日常活动就好。",
             cautionText: "不必完成固定时长；如果明显疲劳或感觉不适，直接休息。",
             steps: [
                 "先慢走 5 分钟，留意呼吸和身体感受。",
@@ -189,7 +243,7 @@ struct RecommendationEngine {
             summary: "今天可选择 15–25 分钟轻松步行，把恢复放在首位。",
             durationText: "15 到 25 分钟",
             intensityText: "轻强度",
-            purposeText: "身体电量偏低，使用舒适的轻活动维持日常节奏。",
+            purposeText: "电量偏低，想活动时可以轻松走一走。",
             cautionText: "无需追求步数或配速；如果步行后更累，可缩短时间或改为休息。",
             steps: [
                 "先轻柔活动肩颈、髋部和小腿 3–5 分钟。",
@@ -206,7 +260,7 @@ struct RecommendationEngine {
             summary: "今天可用 15–20 分钟做温和的关节活动与拉伸。",
             durationText: "15 到 20 分钟",
             intensityText: "轻强度",
-            purposeText: "在身体电量偏低时保持柔和活动，不增加明显负担。",
+            purposeText: "电量偏低，今天只做轻松的活动。",
             cautionText: "只在舒适范围内移动，不要勉强拉伸；出现疼痛时停止。",
             steps: [
                 "先原地慢走或踏步 3–5 分钟，让身体逐渐活动起来。",
@@ -223,7 +277,7 @@ struct RecommendationEngine {
             summary: "今天可以休息；想活动时做 10–15 分钟轻柔走动或舒展即可。",
             durationText: "可选 10 到 15 分钟",
             intensityText: "很轻强度",
-            purposeText: "身体电量与恢复状态提示应减少额外刺激，优先留出休息时间。",
+            purposeText: "电量和恢复评分较低，今天多休息。",
             cautionText: "无需为了完成计划而运动；如有胸闷、头晕或疼痛，应停止活动。",
             steps: [
                 "先休息，确认自己是否愿意活动；不舒服时今天完全休息也可以。",

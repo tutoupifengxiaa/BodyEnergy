@@ -55,6 +55,19 @@ struct ActiveActivity: Codable, Equatable, Identifiable, Sendable {
         let limit = targetSeconds.map(TimeInterval.init) ?? ActivityRecord.maximumDuration
         return min(limit, max(0, accumulatedSeconds + running))
     }
+
+    func isValid(at now: Date) -> Bool {
+        guard kind != .checkIn, accumulatedSeconds.isFinite,
+              (0...ActivityRecord.maximumDuration).contains(accumulatedSeconds),
+              !title.isEmpty, title.utf8.count <= 160,
+              startedAt.isPlausible(at: now),
+              runningSince.map({ $0 >= startedAt && $0.isPlausible(at: now) }) ?? true else { return false }
+        switch kind {
+        case .breathing: return [60, 180, 300].contains(targetSeconds ?? 0)
+        case .workout: return targetSeconds == nil && recommendation != nil
+        case .checkIn: return false
+        }
+    }
 }
 
 struct ActivityRecord: Codable, Equatable, Identifiable, Sendable {
@@ -93,10 +106,12 @@ struct WorkoutMetrics: Codable, Equatable, Sendable {
     var averageHeartRate: Double?
     var activeEnergyKcal: Double?
     var healthWorkoutID: UUID?
+    var perceivedExertion: Int? = nil
 
     var isValid: Bool {
         (averageHeartRate.map { $0.isFinite && (20...300).contains($0) } ?? true) &&
-        (activeEnergyKcal.map { $0.isFinite && (0...100_000).contains($0) } ?? true)
+        (activeEnergyKcal.map { $0.isFinite && (0...100_000).contains($0) } ?? true) &&
+        (perceivedExertion.map { (1...10).contains($0) } ?? true)
     }
 }
 

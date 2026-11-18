@@ -63,8 +63,9 @@ final class WatchEnergyViewModel: ObservableObject {
         guard hasCurrentRecommendation else { return .generalActivity }
         let raw = EnergyScorer().computeScores(input: EnergyInput(snapshot: metrics.health ?? .empty))
         let scores = EnergyScores(recoveryScore: snapshot.recoveryScore, energyScore: snapshot.energyScore,
-            trainingLoadScore: raw.trainingLoadScore, trainingLoadAvailable: raw.trainingLoadAvailable)
-        return RecommendationEngine().plan(for: scores, preferences: activities.preferences.settings.training)
+            trainingLoadScore: raw.trainingLoadScore, trainingLoadAvailable: raw.trainingLoadAvailable, recoveryReliable: raw.recoveryReliable)
+        let target = appStore.trainingTarget(for: metrics.health ?? .empty, energyScore: snapshot.energyScore, now: .now)
+        return RecommendationEngine().plan(for: scores, preferences: activities.preferences.settings.training, target: target)
     }
 
     private let manager: WatchConnectivityManager
@@ -304,12 +305,12 @@ final class WatchEnergyViewModel: ObservableObject {
         let detail = explanation(for: .recovery)
         guard !detail.isStale, let score = Int(detail.value) else { return detail.statusTitle }
         if score >= 75 {
-            return "恢复储备较足"
+            return "恢复评分较高"
         }
         if score >= 50 {
-            return "恢复处于中段"
+            return "恢复评分适中"
         }
-        return "恢复优先"
+        return "今天多休息"
     }
 
     private var hrvInsight: String {

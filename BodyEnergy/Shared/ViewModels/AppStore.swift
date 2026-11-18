@@ -40,6 +40,26 @@ final class AppStore: ObservableObject {
         history.map { $0.matchingPressureMetric(pressure?.hrvMetric ?? health.pressureMeasurement?.metric ?? .sdnn) }
     }
     var hasCurrentRecommendation: Bool { hasScore && !isScoreStale }
+    var sleepPlan: SleepPlan? {
+        SleepPlanScorer().plan(health: health, goalHours: preferences.settings.sleepGoalHours,
+            bedtimeMinutes: preferences.settings.bedtimeMinutes, now: .now)
+    }
+    var trainingTarget: DailyTrainingTarget? {
+        trainingTarget(for: health, energyScore: snapshot.energyScore, now: .now)
+    }
+
+    func trainingTarget(for source: HealthSnapshot, energyScore: Int, now: Date) -> DailyTrainingTarget? {
+        let recent = activities.records.filter { $0.isValid(at: now) && $0.completedAt <= now && now.timeIntervalSince($0.completedAt) <= 48 * 3600 }
+        let strength = recent.filter { $0.kind == .workout && $0.activityType == .strength && $0.durationSeconds >= 20 * 60 }.map(\.completedAt).max()
+        let subjective = recent.filter { $0.kind == .workout && Calendar.current.isDateInToday($0.completedAt) }.reduce(0.0) {
+            $0 + Double($1.durationSeconds) / 60 * Double($1.workoutMetrics?.perceivedExertion ?? 0)
+        }
+        let tired = recent.filter { $0.kind == .checkIn && now.timeIntervalSince($0.completedAt) <= 4 * 3600 }
+            .max { $0.completedAt < $1.completedAt }?.feeling == .tired
+        return TrainingTargetScorer().assess(health: source, energyScore: energyScore,
+            goal: preferences.settings.training.goal ?? .maintain, lastStrengthEnd: strength,
+            subjectiveLoad: subjective, feelingTired: tired, now: now)
+    }
     var displayedWorkoutRecommendation: WorkoutRecommendation {
         hasCurrentRecommendation ? workoutRecommendation : .generalActivity
     }
@@ -62,6 +82,7 @@ final class AppStore: ObservableObject {
     private var canReadHealthData: @MainActor () -> Bool = { true }
     private var refreshPending = false
     private var authorizationPending = false
+    private var configuredSleepGoal = 8.0
     private var refreshWaiters: [CheckedContinuation<Void, Never>] = []
 
     init(
@@ -99,6 +120,9 @@ final class AppStore: ObservableObject {
         self.widgetWriter = widgetWriter
         self.stressReading = StressReading(score: 0, level: .low, hrvStressScore: 0, restingHeartRateStressScore: 0, acuteStressScore: 0)
         self.workoutRecommendation = .empty
+        healthManager.useSleepGoal(self.preferences.settings.sleepGoalHours)
+        configuredSleepGoal = self.preferences.settings.sleepGoalHours
+        healthManager.useSyncedPressureMeasurements(historyStore.loadSyncedPressure())
         let records = historyStore.load()
         historyRecords = records
         batteryTimeline = timelineStore.load()
@@ -133,16 +157,26 @@ final class AppStore: ObservableObject {
         self.activities.onRecordsChanged = { [weak self] records in
             previousRecordsChanged?(records)
             self?.updateHabitProgress(records: records)
+            self?.refreshRecommendation()
             self?.publishCurrent()
         }
         self.watchSyncPublisher.onActivityRecordsReceived = { [weak self] records in
             guard let self, self.activities.merge(records) else { return }
             self.updateHabitProgress(records: self.activities.records)
+            self.refreshRecommendation()
             self.publishCurrent()
         }
         let previousPreferencesChanged = self.preferences.onChanged
         self.preferences.onChanged = { [weak self] settings in
             previousPreferencesChanged?(settings)
+            if let self, self.configuredSleepGoal != settings.sleepGoalHours {
+                self.configuredSleepGoal = settings.sleepGoalHours
+                self.healthManager.useSleepGoal(settings.sleepGoalHours)
+                self.scoreValidUntil = .distantPast
+                if self.canReadHealthData() {
+                    Task { [weak self] in await self?.refreshHealthData(requestAuthorization: false) }
+                }
+            }
             self?.refreshRecommendation()
             self?.publishCurrent()
         }
@@ -180,8 +214,8 @@ final class AppStore: ObservableObject {
         guard hasCurrentRecommendation else { return }
         let raw = scorer.computeScores(input: EnergyInput(snapshot: health))
         let scores = EnergyScores(recoveryScore: snapshot.recoveryScore, energyScore: snapshot.energyScore,
-            trainingLoadScore: raw.trainingLoadScore, trainingLoadAvailable: raw.trainingLoadAvailable)
-        workoutRecommendation = recommendationEngine.plan(for: scores, preferences: preferences.settings.training)
+            trainingLoadScore: raw.trainingLoadScore, trainingLoadAvailable: raw.trainingLoadAvailable, recoveryReliable: raw.recoveryReliable)
+        workoutRecommendation = recommendationEngine.plan(for: scores, preferences: preferences.settings.training, target: trainingTarget)
         snapshot.recommendation = workoutRecommendation.summary
     }
 
@@ -200,12 +234,22 @@ final class AppStore: ObservableObject {
 
     func receiveWatchHealth(_ payload: WatchSyncPayload) {
         guard payload.collectionSource == .appleWatch, !payload.isSampleData,
-              payload.sampleScenarioTitle == nil,
-              payload.stressAlgorithmVersion == StressSnapshot.algorithmVersion,
+              payload.sampleScenarioTitle == nil else { return }
+        if mergeNightlyVitals(payload.metrics?.health?.nightlyVitals) { publishCurrent() }
+        guard payload.stressAlgorithmVersion == StressSnapshot.algorithmVersion,
               let stress = payload.availableStress,
               let measurement = payload.metrics?.health?.pressureMeasurement else { return }
         adoptWatchPressure(SyncedPressureRecord(stress: stress, measurement: measurement,
             hourlyStress: payload.availableHourlyStress, algorithmVersion: StressSnapshot.algorithmVersion), publish: true)
+    }
+
+    @discardableResult
+    private func mergeNightlyVitals(_ incoming: NightlyVitals?, now: Date = .now) -> Bool {
+        let merged = NightlyVitals.merged(health.nightlyVitals, incoming, at: now)
+        guard merged != health.nightlyVitals else { return false }
+        health.nightlyVitals = merged
+        historyStore.saveLatestHealth(health)
+        return true
     }
 
     private func adoptWatchPressure(_ incomingRecord: SyncedPressureRecord, publish: Bool) {
@@ -232,6 +276,8 @@ final class AppStore: ObservableObject {
         }
         watchPressure = record
         historyStore.saveWatchPressure(record)
+        let observations = historyStore.saveSyncedPressure(record.measurement, now: now)
+        healthManager.useSyncedPressureMeasurements(observations)
         health = preservingWatchPressure(in: health)
         pressure = incoming
         stressReading = StressReading(score: incoming.score, level: stressAnalyzer.level(for: incoming.score),
@@ -239,7 +285,13 @@ final class AppStore: ObservableObject {
         hourlyStress = mergedHourlyStress(hourlyStress)
         historyStore.saveLatestHealth(health)
         updateActivityPressureSamples()
-        if publish { publishCurrent() }
+        if publish {
+            scoreValidUntil = .distantPast
+            publishCurrent()
+            if canReadHealthData() {
+                Task { [weak self] in await self?.refreshHealthData(requestAuthorization: false) }
+            }
+        }
     }
 
     private func preservingWatchPressure(in source: HealthSnapshot) -> HealthSnapshot {
@@ -272,6 +324,8 @@ final class AppStore: ObservableObject {
     }
 
     func applySyncedInsights(_ payload: WatchSyncPayload, includeCurrent: Bool = true) {
+        guard !payload.isSampleData, payload.sampleScenarioTitle == nil else { return }
+        mergeNightlyVitals(payload.metrics?.health?.nightlyVitals)
         if let state = payload.userFeatures { mergeUserFeatures(state) }
         if let records = payload.activityRecords { activities.merge(records); updateHabitProgress(records: activities.records) }
         if let points = payload.batteryTimeline { batteryTimeline = timelineStore.merge(Array(points.suffix(32))) }
@@ -280,8 +334,10 @@ final class AppStore: ObservableObject {
             activities.updatePressureSamples(pressureSamples)
         }
         history = dailyHistoryStore.merge(payload.availableHistory)
-        guard includeCurrent, let incomingHealth = payload.metrics?.health,
-              incomingHealth.measuredAt.map({ $0 >= (health.measuredAt ?? .distantPast) }) ?? false else { return }
+        // WatchConnectivityManager has already selected the current score.
+        // Do not reject that phone result solely because a local query ran later.
+        guard includeCurrent, var incomingHealth = payload.metrics?.health else { return }
+        incomingHealth.nightlyVitals = health.nightlyVitals
         health = incomingHealth
         healthErrorMessage = payload.statusMessage
         pressure = payload.availableStress
@@ -289,7 +345,7 @@ final class AppStore: ObservableObject {
             snapshot = payload.asSnapshot
             workoutRecommendation = payload.workoutRecommendation
             hasScore = true
-            scoreValidUntil = payload.validUntil
+            scoreValidUntil = payload.availableScoreValidUntil
             batteryAssessment = payload.availableBatteryAssessment
             let record = HealthRecord(health: health, energy: snapshot, stressScore: pressure?.score,
                 stressLevelTitle: pressure?.levelTitle, recommendation: workoutRecommendation,
@@ -356,7 +412,9 @@ final class AppStore: ObservableObject {
         do {
             if requestAuthorization { try await healthManager.requestAuthorization() }
             let queryTime = Date.now
+            healthManager.useSleepGoal(preferences.settings.sleepGoalHours)
             var latest = preservingWatchPressure(in: try await healthManager.fetchLatestSnapshot(now: queryTime))
+            latest.nightlyVitals = NightlyVitals.merged(health.nightlyVitals, latest.nightlyVitals, at: queryTime)
             lastRefreshSucceeded = true
             health = latest
             do {
@@ -365,6 +423,7 @@ final class AppStore: ObservableObject {
                 hourlyStress = mergedHourlyStress([])
             }
             latest = preservingWatchPressure(in: latest)
+            latest.nightlyVitals = NightlyVitals.merged(health.nightlyVitals, latest.nightlyVitals, at: .now)
             health = latest
             historyStore.saveLatestHealth(latest)
             let evaluationTime = Date.now
@@ -373,6 +432,7 @@ final class AppStore: ObservableObject {
                 healthErrorMessage = nil
                 recalculateScores(from: latest, now: evaluationTime)
             } else {
+                scoreValidUntil = .distantPast
                 updatePressure(from: latest, now: evaluationTime)
                 healthErrorMessage = missingDataMessage(for: latest)
                 publishCurrent()
@@ -396,7 +456,7 @@ final class AppStore: ObservableObject {
 
     private func missingDataMessage(for health: HealthSnapshot) -> String {
         if health.scoringVersion == BodyBatteryScorer.algorithmVersion && health.morningRecovery == nil {
-            return "等待完整主睡眠及睡眠内有效 HRV、心率；主睡眠结束 90 分钟后评估。"
+            return health.recoveryUnavailableReason ?? "等待本次主睡眠及分布充分的睡眠内 HRV、心率。"
         }
         let missing = HealthMetric.allCases.filter { health.missingMetrics.contains($0) }.map(\.title)
         return missing.isEmpty ? "部分测量已过期，请等待新的健康记录。" : "暂未读取到：" + missing.joined(separator: "、")
@@ -465,13 +525,15 @@ final class AppStore: ObservableObject {
         batteryAssessment = assessment
         let currentScores = EnergyScores(recoveryScore: scores.recoveryScore,
             energyScore: Int(batteryLevel.rounded()), trainingLoadScore: scores.trainingLoadScore,
-            trainingLoadAvailable: scores.trainingLoadAvailable)
+            trainingLoadAvailable: scores.trainingLoadAvailable, recoveryReliable: scores.recoveryReliable)
         if let previous = lastRealRecord, previous.batteryLevel != nil, previous.health != source {
             batteryChange = currentScores.energyScore - previous.energy.energyScore
         } else {
             batteryChange = nil
         }
-        let plan = recommendationEngine.plan(for: currentScores, preferences: preferences.settings.training, on: now)
+        // The target must use this replay's energy, not the previous snapshot.
+        let target = trainingTarget(for: source, energyScore: currentScores.energyScore, now: now)
+        let plan = recommendationEngine.plan(for: currentScores, preferences: preferences.settings.training, on: now, target: target)
         snapshot = EnergySnapshot(energyScore: currentScores.energyScore, recoveryScore: scores.recoveryScore,
                                   recommendation: plan.summary, updatedAt: source.measuredAt ?? .now)
         workoutRecommendation = plan

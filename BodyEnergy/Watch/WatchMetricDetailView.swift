@@ -61,7 +61,7 @@ struct WatchMetricDetailView: View {
 
     private func sleepStages(_ details: SleepDetails) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("真实睡眠片段").font(.caption2.weight(.semibold))
+            Text("睡眠分期记录").font(.caption2.weight(.semibold))
             GeometryReader { geometry in
                 let span = max(1, details.endedAt.timeIntervalSince(details.startedAt))
                 ZStack(alignment: .leading) {

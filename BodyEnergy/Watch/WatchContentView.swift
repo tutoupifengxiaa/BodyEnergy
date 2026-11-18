@@ -27,7 +27,7 @@ struct WatchContentView: View {
             guard scenePhase == .active else { return }
             viewModel.onAppear()
             while !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(60)) } catch { return }
+                do { try await Task.sleep(for: .seconds(180)) } catch { return }
                 viewModel.refresh()
             }
         }
@@ -115,7 +115,8 @@ struct WatchContentView: View {
 
                 if viewModel.hasPressure { Button { selectedPage = 1 } label: {
                     HStack(spacing: 10) {
-                        StressFace(score: viewModel.metrics.stressScore)
+                        StressFace(score: viewModel.metrics.stressScore,
+                                   isAnimated: selectedPage == 0 && !viewModel.isPressureStale)
                             .frame(width: 38, height: 38)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 3) {
@@ -170,6 +171,11 @@ struct WatchContentView: View {
             }
             .font(.caption2.weight(.medium))
             .foregroundStyle(mint)
+
+            Text((viewModel.metrics.health ?? .empty).energyEstimateNote)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
         }
         .padding(14)
         .frame(maxWidth: .infinity)
@@ -188,7 +194,8 @@ struct WatchContentView: View {
                 pageTitle(viewModel.isPressureStale ? "上次压力变化" : "压力状态")
 
                 VStack(spacing: 5) {
-                    StressFace(score: viewModel.metrics.stressScore)
+                    StressFace(score: viewModel.metrics.stressScore,
+                               isAnimated: selectedPage == 1 && !viewModel.isPressureStale)
                         .frame(width: 80, height: 80)
                         .accessibilityHidden(true)
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -209,7 +216,7 @@ struct WatchContentView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("压力估算 \(viewModel.metrics.stressScore) 分，\(stressMood.title)")
 
-                Button("查看压力依据") { selectedMetric = .pressure }
+                Button("查看压力说明") { selectedMetric = .pressure }
                     .font(.caption2)
                     .buttonStyle(.plain)
                     .foregroundStyle(mint)

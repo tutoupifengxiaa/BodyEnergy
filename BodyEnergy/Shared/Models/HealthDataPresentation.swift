@@ -29,34 +29,37 @@ struct PressureDataStatus {
         if let pressure {
             if pressure.validUntil < now {
                 title = "上次压力估算"
-                detail = "保留上次有效结果，等待新的有效采样。"
+                detail = "这是上次的结果，等待新记录更新。"
+            } else if now.timeIntervalSince(pressure.updatedAt) > BodyBatteryScorer.pressureSupportSeconds {
+                title = "最近一次压力估算"
+                detail = "采样于 \(AppDateTime.timestamp(pressure.updatedAt))，距今 \(Int(max(0, now.timeIntervalSince(pressure.updatedAt)) / 60)) 分钟；不是实时读数。"
             } else {
                 title = pressure.levelTitle
-                detail = "身体压力估算 · \(pressure.basis)；结合个人常态解读。"
+                detail = "身体压力估算 · \(pressure.basis)"
             }
             return
         }
 
         let days = health.pressureMeasurement?.baseline.dayCount ?? health.hrvBaselineDayCount
         if let days, (0..<7).contains(days) {
-            title = "个人基线建立中"
-            detail = "已有 \(days) / 7 个可比有效日期；需相近时段、相同睡眠状态的历史记录。"
+            title = "正在了解你的平时水平"
+            detail = "已记录 \(days) / 7 天，需要相近时间、同为清醒或睡眠时的记录。"
         } else if let measurement = health.pressureMeasurement,
                   StressAnalyzer().isValid(measurement: measurement),
                   measurement.sampledAt.addingTimeInterval(StressAnalyzer.pressureSampleMaxAge) < now {
             title = "等待新的压力采样"
-            detail = "上次有效压力采样已过期，新的有效记录到达后更新。"
+            detail = "上次记录已过期，有新数据后会更新。"
         } else if health.isUsable(.hrv, at: now) {
-            title = "压力估算条件待补充"
-            detail = "已读取 SDNN。压力估算还需个人基线与近期有效采样；基线至少需要 7 个可比有效日期。"
+            title = "压力数据还不够"
+            detail = "已读取 SDNN，还需要近期记录和至少 7 天的个人参考数据。"
         } else if !health.missingMetrics.contains(.hrv), health.heartRateVariabilityMS.isFinite,
                   health.heartRateVariabilityMS > 0, let date = health.sampleDates[.hrv],
                   date.addingTimeInterval(HealthMetric.hrv.maxAge) < now {
             title = "HRV 记录已过期"
             detail = "原始 HRV 仍可查看，压力估算等待新的有效记录。"
         } else if health.pressureMeasurement != nil {
-            title = "压力估算条件待补充"
-            detail = "采样或个人基线暂不满足估算条件，请等待更新后的有效记录。"
+            title = "压力数据还不够"
+            detail = "近期记录或个人参考数据还不够，暂时无法估算压力。"
         } else {
             title = "尚无可用 HRV 记录"
             detail = "佩戴手表并在 Apple 健康中确认 HRV 记录；没有记录不代表未授权。"
@@ -173,7 +176,8 @@ struct HealthMetricExplanation {
         case .recovery:
             guard let morning = health.morningRecovery else { return nil }
             return "主睡眠 \(String(format: "%.1f", morning.sleepHours)) 小时 · 睡眠内 SDNN \(Int(morning.hrvMS.rounded())) ms · 心率 \(Int(morning.sleepingHeartRateBPM.rounded())) bpm。"
-                + (morning.baselineNightCount >= 7 ? "基线来自 \(morning.baselineNightCount) 个有效日期。" : "个人夜间基线建立中，暂用模型参考值。")
+                + (morning.baselineNightCount > 0 ? "已参考 \(morning.baselineNightCount) 天的睡眠记录。" : "个人睡眠记录还不够，暂用默认参考值。")
+                + (morning.quality.map { "\($0.title)；HRV 时段覆盖 \(Int(($0.hrvCoverage * 100).rounded()))%，心率时段覆盖 \(Int(($0.heartRateCoverage * 100).rounded()))%。个人参考记录：\(min(morning.baselineNightCount, EnergyConfig.default.recoveryBaselineNights))/\(EnergyConfig.default.recoveryBaselineNights) 天。" } ?? "")
                 + (morning.sleepHistory.map { "睡眠历史修正 −\(String(format: "%.1f", $0.recoveryPenalty)) 分。" } ?? "")
         default: return nil
         }
@@ -182,26 +186,28 @@ struct HealthMetricExplanation {
     var explanation: String {
         switch metric {
         case .sleep: return "最近一次主睡眠与随后小睡的有效时长，重叠记录合并计算。睡眠债和作息规律按主睡眠结束时的近 7 天记录估算，缺测日不当作零睡眠。"
-        case .hrv: return "SDNN 描述心跳间期的波动。这里展示 Apple 健康中的原始 SDNN；压力估算可能使用 RMSSD，两种数值应分别与各自的个人基线比较。"
-        case .restingHeartRate: return "Apple 健康记录的静息心率。与自己的近期常态一起观察，比只看单个数字更容易理解变化。"
-        case .heartRate: return "最近一次心率采样，并非持续实时心率。活动场景的心率不会直接被当成静息压力；压力估算仅采用与 HRV 配对的静息样本。"
+        case .hrv: return "SDNN 反映每次心跳间隔的变化，这里显示 Apple 健康记录的数值。压力评分也可能使用 RMSSD，两者需要分别和自己的平时水平比较。"
+        case .restingHeartRate: return "来自 Apple 健康的静息心率，可以和自己近期的记录比较。"
+        case .heartRate: return "这是最近一次心率记录，不是实时心率。压力评分只参考与 HRV 对应的静息心率，不会把运动时的心率直接当作压力。"
         case .activeEnergy: return "当天累计活动能量，不含静息消耗。它反映活动量，单凭热量不能判断某次运动的强度。"
         case .pressure:
             let status = PressureDataStatus(health: health, pressure: pressure, now: now)
-            return "根据 HRV 与个人基线估算身体压力，有配对的静息心率时也会纳入参考。当前依据：\(pressure?.basis ?? "等待有效采样")。它不代表主观心情。" + (pressure == nil ? "\n\n\(status.detail)" : "")
-        case .recovery: return "最近一次完整主睡眠结束后，用该睡眠的时长、SDNN 中位数和睡眠内心率估算，并参考近 7 天已记录的睡眠债与作息波动。白天的 HRV 和小睡不会改写本次晨间恢复；晚到的睡眠历史可修正结果。主睡眠结束 90 分钟后评估，个人夜间基线至少需要 7 个有效日期。"
+            return "根据 HRV 与平时水平的差异估算，也会参考对应的静息心率。当前使用：\(pressure?.basis ?? "等待有效采样")。这个分数不代表你的心情。" + (pressure == nil ? "\n\n\(status.detail)" : "")
+        case .recovery:
+            if let reason = health.recoveryUnavailableReason { return reason }
+            return "本次主要睡眠结束 90 分钟后更新。睡眠子项按实际时长占目标的比例计算，达到目标后不再额外加分；它不是身体恢复完成的百分比。睡眠中的 SDNN 和心率按不同时段汇总，再结合近期欠睡、作息和夜间清醒记录。采样覆盖表示记录的时间分布，不是连续测量时长。"
         }
     }
 
     var influence: String {
         switch metric {
-        case .sleep: return "睡眠参与恢复评分和电量补充。累积睡眠不足与作息波动可适度降低晨间恢复；补觉按有限比例抵扣已有睡眠债。缺测日不额外扣分，稳定的白天睡眠同样视为规律。"
-        case .hrv: return "晨间恢复使用主睡眠内的 SDNN 汇总，白天最近读数不会改写它。压力采用当前可用的 HRV 算法及其独立基线，有效压力区间再参与电量估算。"
+        case .sleep: return "睡眠参与恢复评分和电量补充。累积睡眠不足与作息波动可适度降低晨间恢复；补觉按有限比例抵扣已有睡眠债。缺测日不额外扣分，稳定的白天睡眠同样视为规律。深睡和 REM 已计入总睡眠，并单独展示睡眠结构。腕表分期是估算，当前不额外按深睡或 REM 占比加减电量。"
+        case .hrv: return "恢复评分使用主要睡眠中的 SDNN，白天的新读数不会改变这次恢复分。压力评分会将当前 HRV 与同类历史记录比较，再影响电量变化。"
         case .restingHeartRate: return "有可比数据时修正日间压力估算。晨间恢复另外使用主睡眠内的心率汇总及其夜间基线。"
         case .heartRate: return "训练负荷按运动记录内的心率强度与持续时间累计；不使用一次最近心率替代整场训练。没有同期静息样本时，不用最近心率修正压力。"
-        case .activeEnergy: return "从主睡眠结束开始，按活动能量的实际时间区间重算电量消耗，跨午夜也不遗漏。训练负荷另由运动心率和时长计算。"
-        case .pressure: return "近期有效的压力估算参与电量消耗；满足低压静坐等条件时可估算少量补充。缺测时不补造压力数据。"
-        case .recovery: return "晨间恢复建立本睡眠周期的电量起点；白天电量再根据活动、小睡、清醒时间与有效压力区间变化。运动建议同时考虑晨间恢复、电量和训练负荷。"
+        case .activeEnergy: return "醒来后的活动消耗会降低估算电量，跨过午夜也会继续计算。热量换算分数是产品规则，尚未验证能准确表示疲劳；运动负荷另外根据运动时的心率和时长计算。"
+        case .pressure: return "近期压力较高时，电量消耗会增加；压力较低且静坐休息时，电量可能小幅回升。没有压力记录的时段不作推算。"
+        case .recovery: return "晨间恢复提供睡眠与生理恢复线索，并建立当天电量起点；日常电量随活动、小睡、清醒时间与有效压力记录变化。运动安排另外参考近期训练负荷、力量训练间隔和你记录的用力程度。两者都需要结合困倦、疲惫和肌肉酸痛等实际感受。"
         }
     }
 
@@ -253,7 +259,7 @@ struct HealthMetricExplanation {
 
     private func baselineComparison(value: Double, baseline: Double, unit: String, name: String) -> String {
         let change = Int(((value / baseline - 1) * 100).rounded())
-        let direction = change == 0 ? "接近个人基线" : "\(change > 0 ? "高于" : "低于")个人基线 \(abs(change))%"
-        return "\(name) 基线 \(Int(baseline.rounded())) \(unit) · \(direction)"
+        let direction = change == 0 ? "接近平时水平" : "\(change > 0 ? "高于" : "低于")平时水平 \(abs(change))%"
+        return "\(name) 个人参考值 \(Int(baseline.rounded())) \(unit) · \(direction)"
     }
 }

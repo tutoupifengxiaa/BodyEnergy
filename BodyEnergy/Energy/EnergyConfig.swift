@@ -45,6 +45,8 @@ struct EnergyConfig: Sendable {
     var baselines = Baselines()
     var weights = Weights()
     var sleepHistory = SleepHistory()
+    var recoveryBaselineNights = 14
+    var minimumNightCoverage = 0.5
 
     var sleepValidRange: ClosedRange<Double> = 0...16
     var hrvValidRange: ClosedRange<Double> = 5...220

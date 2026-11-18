@@ -18,7 +18,7 @@ struct HealthMetricDetailView: View {
                 readingCard
                 if isPressure, activities != nil { pressureActions }
                 if let comparison = explanation.comparison {
-                    textCard("个人基线", text: comparison)
+                    textCard("个人参考值", text: comparison)
                 }
                 textCard("指标说明", text: explanation.explanation)
                 textCard("对电量与恢复的影响", text: explanation.influence)
@@ -46,6 +46,12 @@ struct HealthMetricDetailView: View {
 
     private var readingCard: some View {
         VStack(alignment: .leading, spacing: 14) {
+            if isPressure, let score = Int(explanation.value) {
+                StressFace(score: score, isAnimated: !explanation.isStale)
+                    .frame(width: 84, height: 84)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityHidden(true)
+            }
             Text("指标值")
                 .font(.caption)
                 .foregroundStyle(.secondary)

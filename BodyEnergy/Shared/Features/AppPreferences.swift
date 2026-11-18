@@ -32,10 +32,23 @@ enum TrainingEquipment: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
+enum TrainingGoal: String, CaseIterable, Identifiable, Codable, Sendable {
+    case restore, maintain, progress
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .restore: return "恢复优先"
+        case .maintain: return "保持规律"
+        case .progress: return "逐步提升"
+        }
+    }
+}
+
 struct TrainingPreferences: Codable, Equatable, Sendable {
     var availableMinutes = 30
     var preferredActivities: Set<TrainingActivity> = []
     var equipment: TrainingEquipment = .none
+    var goal: TrainingGoal? = nil
 }
 
 enum HomeCard: String, CaseIterable, Identifiable, Codable, Sendable {
@@ -151,8 +164,7 @@ final class PreferencesStore: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        settings = defaults.data(forKey: key)
-            .flatMap { try? JSONDecoder().decode(AppPreferences.self, from: $0) }?.normalized ?? AppPreferences()
+        settings = defaults.decoded(AppPreferences.self, forKey: key)?.normalized ?? AppPreferences()
     }
 
     func update(_ change: (inout AppPreferences) -> Void) {
@@ -175,8 +187,7 @@ final class PreferencesStore: ObservableObject {
 
     @discardableResult
     func merge(_ incoming: AppPreferences) -> Bool {
-        guard incoming.modifiedAt.timeIntervalSince1970.isFinite,
-              incoming.modifiedAt <= Date.now.addingTimeInterval(300) else { return false }
+        guard incoming.modifiedAt.isPlausible(at: .now) else { return false }
         let next = incoming.normalized
         guard next.modifiedAt > settings.modifiedAt ||
                 (next.modifiedAt == settings.modifiedAt && next.revision.uuidString > settings.revision.uuidString) else { return false }
@@ -264,6 +275,6 @@ final class PreferencesStore: ObservableObject {
     }
 
     private func persist() {
-        if let data = try? JSONEncoder().encode(settings) { defaults.set(data, forKey: key) }
+        defaults.setEncoded(settings, forKey: key)
     }
 }

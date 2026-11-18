@@ -52,7 +52,7 @@ struct FitnessAgeView: View {
                 Text("VO₂ max \(vo2.formatted(.number.precision(.fractionLength(1)))) mL/kg/min").font(.caption).monospacedDigit()
                 if let source = context.sourceTitle { Text("来源 \(source)").font(.caption2).foregroundStyle(.secondary) }
             }
-            Text("与 FRIEND 2015 美国跑台测试的年龄组中位数比较，组间作线性估计；人群与测量方式存在差异。仅描述心肺适能，不代表生物年龄或医学诊断。")
+            Text("对照 FRIEND 2015 研究的年龄组数据估算，仅供参考。这项数值只反映心肺适能，不代表整体身体年龄，也不能用于诊断。")
                 .font(.caption).foregroundStyle(.secondary)
             Link("查看参考研究与数据表", destination: URL(string: "https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0209897")!)
                 .font(.caption)

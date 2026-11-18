@@ -10,6 +10,10 @@ struct EnergyInput: Sendable {
     var restingHeartRateBaselineBPM: Double? = nil
     var morningRecoveryScore: Int? = nil
     var trainingLoadScore: Int? = nil
+    var recoveryHRVLogSpread: Double? = nil
+    var recoveryHeartRateSpread: Double? = nil
+    var recoveryReliable = true
+    var trainingLoadReliable = true
 
     init(
         heartRateBPM: Double,
@@ -44,5 +48,7 @@ extension EnergyInput {
         )
         morningRecoveryScore = snapshot.morningRecovery?.score
         trainingLoadScore = snapshot.trainingLoad?.score
+        recoveryReliable = snapshot.morningRecovery?.quality?.supportsTraining == true
+        trainingLoadReliable = snapshot.trainingLoad?.isReliable == true
     }
 }

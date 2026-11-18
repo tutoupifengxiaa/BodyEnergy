@@ -50,8 +50,7 @@ final class BatteryTimelineStore {
     }
 
     func load(now: Date = .now) -> [BatteryTimelinePoint] {
-        guard let data = defaults.data(forKey: key),
-              let points = try? JSONDecoder().decode([BatteryTimelinePoint].self, from: data) else { return [] }
+        guard let points = defaults.decoded([BatteryTimelinePoint].self, forKey: key) else { return [] }
         return normalized(points, now: now)
     }
 
@@ -63,7 +62,7 @@ final class BatteryTimelineStore {
     @discardableResult
     func merge(_ incoming: [BatteryTimelinePoint], now: Date = .now) -> [BatteryTimelinePoint] {
         let points = normalized(load(now: now) + incoming, now: now)
-        if let data = try? JSONEncoder().encode(points) { defaults.set(data, forKey: key) }
+        defaults.setEncoded(points, forKey: key)
         return points
     }
 
@@ -71,8 +70,7 @@ final class BatteryTimelineStore {
         guard let start = calendar.date(byAdding: .day, value: -30, to: now) else { return [] }
         var byDate: [Date: BatteryTimelinePoint] = [:]
         for point in points {
-            guard point.date.timeIntervalSince1970.isFinite, point.date >= start,
-                  point.date <= now.addingTimeInterval(300),
+            guard point.date >= start, point.date.isPlausible(at: now),
                   point.level.isFinite, (0...100).contains(point.level),
                   point.assessment.map({ $0.isValid && abs($0.level - point.level) < 0.000_001 }) ?? true else { continue }
             byDate[point.date] = point
@@ -131,6 +129,7 @@ final class HealthHistoryStore {
     private let key = "health.daily.records.v1"
     private let latestHealthKey = "health.latest.snapshot.v1"
     private let watchPressureKey = "health.watch.pressure.v1"
+    private let syncedPressureKey = "health.watch.pressure.observations.v1"
 
     init(defaults: UserDefaults = .standard, calendar: Calendar = .current) {
         self.defaults = defaults
@@ -138,29 +137,35 @@ final class HealthHistoryStore {
     }
 
     func load() -> [HealthRecord] {
-        guard let data = defaults.data(forKey: key),
-              let records = try? JSONDecoder().decode([HealthRecord].self, from: data) else { return [] }
+        guard let records = defaults.decoded([HealthRecord].self, forKey: key) else { return [] }
         return records.sorted { $0.energy.updatedAt < $1.energy.updatedAt }
     }
 
     func loadLatestHealth() -> HealthSnapshot? {
-        guard let data = defaults.data(forKey: latestHealthKey) else { return nil }
-        return try? JSONDecoder().decode(HealthSnapshot.self, from: data)
+        defaults.decoded(HealthSnapshot.self, forKey: latestHealthKey)
     }
 
     func saveLatestHealth(_ health: HealthSnapshot) {
-        if let data = try? JSONEncoder().encode(health) {
-            defaults.set(data, forKey: latestHealthKey)
-        }
+        defaults.setEncoded(health, forKey: latestHealthKey)
     }
 
     func loadWatchPressure() -> SyncedPressureRecord? {
-        guard let data = defaults.data(forKey: watchPressureKey) else { return nil }
-        return try? JSONDecoder().decode(SyncedPressureRecord.self, from: data)
+        defaults.decoded(SyncedPressureRecord.self, forKey: watchPressureKey)
     }
 
     func saveWatchPressure(_ record: SyncedPressureRecord) {
-        if let data = try? JSONEncoder().encode(record) { defaults.set(data, forKey: watchPressureKey) }
+        defaults.setEncoded(record, forKey: watchPressureKey)
+    }
+
+    func loadSyncedPressure(now: Date = .now) -> [PressureMeasurement] {
+        guard let values = defaults.decoded([PressureMeasurement].self, forKey: syncedPressureKey) else { return [] }
+        return StressAnalyzer.mergedMeasurements([], values, through: now)
+    }
+
+    func saveSyncedPressure(_ value: PressureMeasurement, now: Date = .now) -> [PressureMeasurement] {
+        let values = Array(StressAnalyzer.mergedMeasurements(loadSyncedPressure(now: now), [value], through: now).suffix(256))
+        defaults.setEncoded(values, forKey: syncedPressureKey)
+        return values
     }
 
     @discardableResult
@@ -174,7 +179,7 @@ final class HealthHistoryStore {
         }
         records.sort { $0.energy.updatedAt < $1.energy.updatedAt }
         records = Array(records.suffix(30))
-        if let data = try? JSONEncoder().encode(records) { defaults.set(data, forKey: key) }
+        defaults.setEncoded(records, forKey: key)
         return records
     }
 }

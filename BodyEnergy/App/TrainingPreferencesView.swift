@@ -7,6 +7,14 @@ struct TrainingPreferencesView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("训练目标") {
+                    Picker("目标", selection: Binding(
+                        get: { store.settings.training.goal ?? .maintain },
+                        set: { goal in store.update { $0.training.goal = goal } }
+                    )) {
+                        ForEach(TrainingGoal.allCases) { Text($0.title).tag($0) }
+                    }
+                }
                 Section("今天可用时间") {
                     Picker("分钟", selection: Binding(
                         get: { store.settings.training.availableMinutes },

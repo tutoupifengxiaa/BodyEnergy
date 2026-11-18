@@ -444,6 +444,7 @@ private struct ActivityFinishView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var isSaving = false
     @State private var saveMessage: String?
+    @State private var exertion = 0
 
     var body: some View {
         #if os(watchOS)
@@ -471,6 +472,14 @@ private struct ActivityFinishView: View {
                     #endif
                     Text("计时已暂停，记录结束时的感受。")
                         .font(.caption).foregroundStyle(.secondary)
+                    if store.active?.kind == .workout {
+                        Picker("训练用力程度", selection: $exertion) {
+                            Text("暂不记录").tag(0)
+                            ForEach(1...10, id: \.self) { Text("\($0) / 10").tag($0) }
+                        }
+                        Text("1 为很轻松，10 为极度吃力；用于补充心率无法反映的训练负担。")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
                     FeelingChoices { save(feeling: $0) }
                     Button("跳过感受并完成") { save(feeling: nil) }
                         .buttonStyle(.bordered)
@@ -492,11 +501,11 @@ private struct ActivityFinishView: View {
         let record: ActivityRecord?
         #if os(watchOS)
         if store.active?.kind == .workout {
-            record = store.workoutController.canRetrySave ? await store.workoutController.retrySave(feeling: feeling) :
-                await store.workoutController.finish(feeling: feeling)
+            record = store.workoutController.canRetrySave ? await store.workoutController.retrySave(feeling: feeling, perceivedExertion: exertion == 0 ? nil : exertion) :
+                await store.workoutController.finish(feeling: feeling, perceivedExertion: exertion == 0 ? nil : exertion)
         } else { record = store.finish(feeling: feeling) }
         #else
-        record = store.finish(feeling: feeling)
+        record = store.finish(feeling: feeling, perceivedExertion: exertion == 0 ? nil : exertion)
         #endif
         guard let record else {
             isSaving = false

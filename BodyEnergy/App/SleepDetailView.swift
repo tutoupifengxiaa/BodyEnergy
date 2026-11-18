@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SleepDetailView: View {
     let health: HealthSnapshot
+    var plan: SleepPlan? = nil
     @Environment(\.dismiss) private var dismiss
 
     private var explanation: HealthMetricExplanation {
@@ -14,6 +15,8 @@ struct SleepDetailView: View {
             VStack(alignment: .leading, spacing: 18) {
                 summaryCard
                 if let history = health.sleepHistory { sleepHistoryCard(history) }
+                if let plan { sleepPlanCard(plan) }
+                if let quality = health.sleepQuality { sleepQualityCard(quality) }
                 if let details = health.sleepDetails {
                     periodCard(details)
                     if !details.segments.isEmpty { segmentsCard(details) }
@@ -91,6 +94,38 @@ struct SleepDetailView: View {
             Text("开始 \(AppDateTime.timestamp(details.startedAt))")
             Text("结束 \(AppDateTime.timestamp(details.endedAt))")
             Text("来源：\(details.sourceTitle)")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .font(.subheadline)
+        .sleepCard()
+    }
+
+    private func sleepPlanCard(_ plan: SleepPlan) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("下次睡眠计划").font(.headline)
+            Text("建议睡眠约 \(String(format: "%.1f", plan.neededHours)) 小时")
+                .font(.title3.weight(.semibold))
+            Text("建议入睡 \(AppDateTime.timestamp(plan.suggestedBedtime))")
+            Text("参考醒来 \(AppDateTime.timestamp(plan.suggestedWakeTime))")
+            Text("基础 \(String(format: "%.1f", plan.baselineHours)) 小时 ＋ 欠睡调整 \(String(format: "%.1f", plan.debtHours)) ＋ 活动调整 \(String(format: "%.1f", plan.loadHours)) − 小睡 \(String(format: "%.1f", plan.napHours))")
+                .font(.caption).foregroundStyle(.secondary)
+            Text(plan.isLearning ? "睡眠记录还不够，暂按 7–9 小时的基础目标安排，可自行调整。" : "参考你的睡眠目标、近期作息和活动记录，可按自己的安排调整。")
+                .font(.caption).foregroundStyle(.secondary)
+            if plan.suggestedBedtime < .now {
+                Text("建议入睡时间已过，可尽早安排休息。")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .font(.subheadline)
+        .sleepCard()
+    }
+
+    private func sleepQualityCard(_ quality: SleepQuality) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("主睡眠质量记录").font(.headline)
+            Text("已记录清醒 \(Int(quality.awakeMinutes.rounded())) 分钟 · \(quality.awakeningCount) 个片段")
+            Text(quality.efficiency.map { "卧床睡眠效率 \(Int(($0 * 100).rounded()))%" } ?? "缺少完整卧床记录，暂不估算睡眠效率")
+            Text("只统计有记录的清醒时间，没有数据的空隙不算作清醒。")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .font(.subheadline)

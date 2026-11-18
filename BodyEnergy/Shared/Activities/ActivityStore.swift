@@ -31,19 +31,8 @@ final class ActivityStore: ObservableObject {
         self.defaults = defaults
         self.source = source
         self.preferences = preferences ?? PreferencesStore(defaults: defaults)
-        let restored = defaults.data(forKey: recordsKey)
-            .flatMap { try? JSONDecoder().decode([ActivityRecord].self, from: $0) } ?? []
-        records = Self.normalized(restored, now: .now)
-        if let data = defaults.data(forKey: activeKey),
-           let restored = try? JSONDecoder().decode(ActiveActivity.self, from: data),
-           restored.kind != .checkIn, restored.accumulatedSeconds.isFinite,
-           restored.accumulatedSeconds >= 0, restored.accumulatedSeconds <= ActivityRecord.maximumDuration,
-           !restored.title.isEmpty, restored.title.utf8.count <= 160,
-           restored.startedAt.timeIntervalSince1970.isFinite,
-           restored.startedAt <= Date.now.addingTimeInterval(300),
-           restored.runningSince.map({ $0 >= restored.startedAt && $0 <= Date.now.addingTimeInterval(300) }) ?? true,
-           (restored.kind == .breathing && [60, 180, 300].contains(restored.targetSeconds ?? 0)) ||
-                (restored.kind == .workout && restored.targetSeconds == nil && restored.recommendation != nil) {
+        records = Self.normalized(defaults.decoded([ActivityRecord].self, forKey: recordsKey) ?? [], now: .now)
+        if let restored = defaults.decoded(ActiveActivity.self, forKey: activeKey), restored.isValid(at: .now) {
             active = restored
         }
         self.preferences.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &subscriptions)
@@ -78,12 +67,18 @@ final class ActivityStore: ObservableObject {
     }
 
     @discardableResult
-    func finish(feeling: BodyFeeling? = nil, now: Date = .now, workoutMetrics: WorkoutMetrics? = nil) -> ActivityRecord? {
+    func finish(feeling: BodyFeeling? = nil, now: Date = .now, workoutMetrics: WorkoutMetrics? = nil,
+                perceivedExertion: Int? = nil) -> ActivityRecord? {
         guard let activity = active else { return nil }
+        var metrics = workoutMetrics
+        if activity.kind == .workout, let perceivedExertion, (1...10).contains(perceivedExertion) {
+            if metrics == nil { metrics = WorkoutMetrics(averageHeartRate: nil, activeEnergyKcal: nil, healthWorkoutID: nil) }
+            metrics?.perceivedExertion = perceivedExertion
+        }
         let record = ActivityRecord(id: activity.id, kind: activity.kind, title: activity.title,
             startedAt: activity.startedAt, completedAt: now,
             durationSeconds: Int(activity.elapsed(at: now).rounded(.down)), feeling: feeling, source: source,
-            activityType: activity.recommendation?.activityType, workoutMetrics: workoutMetrics)
+            activityType: activity.recommendation?.activityType, workoutMetrics: metrics)
         guard record.isValid(at: now) else { return nil }
         active = nil
         saveActive()
@@ -169,13 +164,10 @@ final class ActivityStore: ObservableObject {
             defaults.set(data, forKey: activeKey)
         } else {
             defaults.removeObject(forKey: activeKey)
-        }
-    }
+        }    }
 
     private func saveRecords() {
-        if let data = try? JSONEncoder().encode(records) {
-            defaults.set(data, forKey: recordsKey)
-        }
+        defaults.setEncoded(records, forKey: recordsKey)
     }
 
     private static func normalized(_ records: [ActivityRecord], now: Date) -> [ActivityRecord] {

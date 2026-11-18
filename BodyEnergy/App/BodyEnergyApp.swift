@@ -50,7 +50,7 @@ struct BodyEnergyApp: App {
                     guard scenePhase == .active else { return }
                     await appDelegate.refreshOnActivation()
                     while !Task.isCancelled {
-                        do { try await Task.sleep(for: .seconds(60)) } catch { return }
+                        do { try await Task.sleep(for: .seconds(180)) } catch { return }
                         await store.refreshIfNeeded()
                     }
                 }

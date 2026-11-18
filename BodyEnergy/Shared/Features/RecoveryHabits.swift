@@ -42,8 +42,7 @@ final class RecoveryHabitStore: ObservableObject {
     init(defaults: UserDefaults = .standard, preferences: PreferencesStore) {
         self.defaults = defaults
         self.preferences = preferences
-        days = Self.normalized(defaults.data(forKey: key)
-            .flatMap { try? JSONDecoder().decode([HabitDay].self, from: $0) } ?? [])
+        days = Self.normalized(defaults.decoded([HabitDay].self, forKey: key) ?? [])
         preferences.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &subscriptions)
     }
 
@@ -94,15 +93,14 @@ final class RecoveryHabitStore: ObservableObject {
     }
 
     private func persist() {
-        if let data = try? JSONEncoder().encode(days) { defaults.set(data, forKey: key) }
+        defaults.setEncoded(days, forKey: key)
     }
 
     private static func normalized(_ values: [HabitDay]) -> [HabitDay] {
         let calendar = Calendar.current
         let oldest = calendar.date(byAdding: .day, value: -30, to: calendar.startOfDay(for: .now)) ?? .distantPast
         var result: [Date: HabitDay] = [:]
-        for value in values where value.date.timeIntervalSince1970.isFinite && value.modifiedAt.timeIntervalSince1970.isFinite &&
-            value.date >= oldest && value.date <= Date.now.addingTimeInterval(300) && value.modifiedAt <= Date.now.addingTimeInterval(300) {
+        for value in values where value.date >= oldest && value.date.isPlausible(at: .now) && value.modifiedAt.isPlausible(at: .now) {
             var day = value
             day.date = calendar.startOfDay(for: value.date)
             if let previous = result[day.date] {

@@ -1,4 +1,77 @@
-Source: https://github.com/srwang0506/HatchPet-CapybaraLulu
-Commit: 15447cfea25623607011be19b2c7422be1a6c43e
-Selected source frames: idle/02 (relaxed), idle/00 (calm), waiting/09 (tense), failed/09 (stressed).
-Images are copied without modification.
+Character artwork: https://github.com/srwang0506/HatchPet-CapybaraLulu
+Source commit: 15447cfea25623607011be19b2c7422be1a6c43e
+License: Apache-2.0; the original license and NOTICE are retained in this directory.
+
+Unmodified 192 x 208 still images:
+- CapybaraLuluRelaxed: idle/02
+- CapybaraLuluCalm: idle/00
+- CapybaraLuluTense: waiting/09
+- CapybaraLuluStressed: failed/09
+The four existing still-image PNG files are unchanged.
+
+BodyEnergy animation (2026-10-28):
+Low and moderate pressure retain the existing custom gestures:
+StressFace.swift draws the Calm still with uniform scaling and rigid arm rotations.
+Blinks use the Relaxed still's eyelids. Low pressure uses the Tense still's smiling mouth.
+- Relaxed: a smiling face and one-handed wave (6.4-second cycle).
+- Calm: both arms stretch out, with eyes closing and reopening (6.8-second cycle).
+
+High and very high pressure use custom transparent sprite atlases drawn on 2026-10-28 with the
+built-in image_gen tool. The Calm and Relaxed stills above are the identity/material references.
+Both atlases retain the character's yellow plush body, rounded orange muzzle, small eyes,
+head-top fruit and orange shorts. They are redrawn poses, not the original source-video frames.
+- Tense (55...74): CapybaraLuluAnimations/CapybaraLuluDroopAtlas.png
+  1254 x 1254 RGBA, 16 poses: lowers its head, closes heavy eyelids, then raises its head.
+  SHA-256: 176554b169c649dc35000efafee0bcc8aea95aaaf0343cf6330d5960ea5c46e7
+- Stressed (75...100): CapybaraLuluAnimations/CapybaraLuluProneAtlas.png
+  1254 x 1254 RGBA. Rests on forepaws, tries to lift its head, then lowers it.
+  SHA-256: 7ba6dd1e0838cb0816e20c87a62b08d11a6112704b8ff4f622ab38f9af8d2d50
+These two drawing-source atlases remain unchanged. The playback atlases below add motion-compensated
+in-between frames instead of abruptly switching drawings or fading two unaligned faces together:
+- CapybaraLuluDroopMotion.png: 61 frames over 2 seconds, source poses 0, 1, 2, 4, 5, 6, 7.
+  Updated 2026-10-29: lower the head once and hold the final pose. No reverse stroke or loop.
+  Playback finishes by switching to the matching static poster and removing the TimelineView.
+  It starts again only for a new view instance or when the pressure mood changes to tense;
+  an interrupted stroke settles into the tired pose instead of replaying on Watch wake.
+  Source pose 3 is omitted: it dips below pose 4 and caused an upward reversal inside the stroke.
+  Source poses 8/9 are omitted because they restart the nod from a different position.
+  All seven selected poses are translated to the first pose's foot baseline and lower-body center;
+  there is no rescaling or separate deformation of the face during registration.
+  Larger pose displacements receive more frames to smooth the head's travel speed.
+  CapybaraLuluDroopPoster.png stores the matching registered deepest pose for static uses.
+- CapybaraLuluProneMotion.png: 56 frames, 1.867 seconds, original poses 0...6 and back.
+Each frame is 240 x 240 RGBA in an eight-column grid. Both apps schedule playback at 30 fps.
+Cosine timing eases into and out of each endpoint without a long frozen first frame.
+Scripts/generate-capybara-motion.swift records the registered source rectangles and generation method.
+It uses Apple Vision revision 1 bidirectional optical flow offline on macOS, then warps premultiplied
+RGBA before blending the aligned poses. Signed-distance outline interpolation suppresses translucent
+duplicate edges. Its neutral estimation matte is never included in the output.
+Apple API reference: https://developer.apple.com/documentation/vision/vngenerateopticalflowrequest
+Rebuild from the repository root:
+  xcrun swiftc -O Scripts/generate-capybara-motion.swift -o /tmp/capybara-motion
+  /tmp/capybara-motion
+  rm /tmp/capybara-motion
+There is no Vision computation, network request or added animation dependency in either app.
+ImageIO crops the playback frames; SwiftUI preserves uniform aspect-fit scaling and bottom alignment.
+No background, floor, furniture or scenery is part of the displayed sprite canvas.
+The former full-scene GIF resources have been removed from the app bundle.
+Drawing prompts: docs/character-animation-drawing-prompts.txt.
+
+Motion references selected by the user (reference only, GIFs not bundled):
+- https://tenor.com/view/capylulu-capybara-tired-exhausted-drained-gif-13744438058137531898
+- https://tenor.com/view/capylulu-capybara-collapse-exhausted-dead-tired-gif-12385283093062409667
+The existing Apache-2.0 LICENSE/NOTICE describe the original still-image repository;
+they do not establish rights to the character IP or the referenced Tenor videos.
+
+All animation runs only on visible active app pages and respects Reduce Motion and watch dimming.
+Widgets, stale readings and other nonanimated uses show a fixed tired pose: registered droop pose 7 or prone pose 0.
+They copy only the cropped still and do not load the enlarged motion atlas or create a TimelineView.
+No network connection is needed for playback.
+
+Design references (ideas only):
+- Grow's public App Store notes describe animated character appearances for different recovery states:
+  https://apps.apple.com/cn/app/grow-%E4%BD%A0%E7%9A%84%E5%81%A5%E5%BA%B7%E8%B4%B4%E5%BF%83%E5%A5%BD%E4%BC%99%E4%BC%B4/id1560604814?platform=watch
+  Its implementation technology is not established by that description.
+- Rive's character animation documentation describes separate blink layers and state-driven character motion:
+  https://rive.app/use-cases/character-animation
+No Grow or Rive character artwork, animation clips or runtime code is included.

@@ -48,6 +48,8 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
     private var requestedLocalAuthorization = false
     private var localAuthorizationPending = false
     private var phonePressureReference: PressureMeasurement?
+    private var phoneScoringHistory: ScoringHistory?
+    private let scoringHistoryCacheKey = "watch.phone.scoringHistory.v1"
     private var lastPhoneSyncStateAt: TimeInterval = 0
     private var lastPhonePayloadSentAt: TimeInterval = 0
 
@@ -80,11 +82,12 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
         case "updating": phoneSyncNote = "上次 iPhone 刷新仍待完成。"
         default: if lastPhoneSyncAt != nil { phoneSyncNote = "上次已接收 iPhone 数据。" }
         }
-        if let data = UserDefaults.standard.data(forKey: "watch.phone.pressureReference.v1") {
-            phonePressureReference = try? JSONDecoder().decode(PressureMeasurement.self, from: data)
+        phonePressureReference = UserDefaults.standard.decoded(PressureMeasurement.self, forKey: "watch.phone.pressureReference.v1")
+        if let history = UserDefaults.standard.decoded(ScoringHistory.self, forKey: scoringHistoryCacheKey),
+           history.isUsable(at: .now) {
+            phoneScoringHistory = history
         }
-        if let data = UserDefaults.standard.data(forKey: localHealthCacheKey),
-           let payload = try? JSONDecoder().decode(WatchSyncPayload.self, from: data),
+        if let payload = UserDefaults.standard.decoded(WatchSyncPayload.self, forKey: localHealthCacheKey),
            payload.collectionSource == .appleWatch, !payload.isSampleData, payload.sampleScenarioTitle == nil {
             latestLocalHealthPayload = payload
         }
@@ -207,6 +210,9 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
     private func publishLocalHealthPayload(_ payload: WatchSyncPayload) {
         guard payload.collectionSource == .appleWatch, !payload.isSampleData, payload.sampleScenarioTitle == nil,
               payload.metrics?.health?.measuredAt != nil || payload.availableStress != nil else { return }
+        var payload = payload
+        // The phone owns this history; do not echo its full context back to it.
+        payload.metrics?.health?.scoringHistory = nil
         if var previous = latestLocalHealthPayload {
             if let previousStress = previous.availableStress,
                payload.availableStress.map({ $0.updatedAt < previousStress.updatedAt }) ?? true {
@@ -310,6 +316,7 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
         }
         let healthManager = HealthManager()
         healthManager.usePressureReference(phonePressureReference)
+        healthManager.useScoringHistory(phoneScoringHistory)
         localHealthManager = healthManager
         let store = AppStore(healthManager: healthManager, watchSyncPublisher: publisher,
                              historyStore: historyStore, activities: activities, habits: habitStore)
@@ -331,6 +338,7 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
         let previousMeasuredAt = store.health.measuredAt
         let previousPressureAt = store.pressure?.updatedAt
         localHealthManager?.usePressureReference(phonePressureReference)
+        localHealthManager?.useScoringHistory(phoneScoringHistory)
         if requestAuthorization { requestedLocalAuthorization = true }
         isRefreshingHealth = true
         localRefreshNote = "正在读取手表健康数据。"
@@ -395,7 +403,9 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
             payload.bodyStatus = previous.bodyStatus
             payload.hasScore = true
         }
-        apply(payload, note: "手表本机更新", syncBadge: .active)
+        let note = originalPayload.metrics?.health?.scoringHistory != nil
+            ? "手表本机计算 · 已合并手机历史" : "手表本机更新"
+        apply(payload, note: note, syncBadge: .active)
         publishLocalHealthPayload(originalPayload)
     }
 
@@ -417,8 +427,7 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
               ["updating", "waitingForUnlock", "complete"].contains(state) else {
             let previousState = UserDefaults.standard.string(forKey: "watch.lastPhoneSyncState.v1")
             if message["syncState"] == nil, message["syncStateAt"] == nil, let phonePayload,
-               phonePayload.sentAt.timeIntervalSince1970.isFinite,
-               phonePayload.sentAt <= Date.now.addingTimeInterval(300),
+               phonePayload.sentAt.isPlausible(at: .now),
                phonePayload.sentAt.timeIntervalSince1970 >= lastPhoneSyncStateAt,
                previousState != "updating", previousState != "waitingForUnlock" {
                 phoneSyncNote = phonePayload.statusMessage.map { "iPhone 读取结果：" + $0 }
@@ -450,7 +459,7 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
     }
 
     private func measurementDate(_ payload: WatchSyncPayload) -> Date? {
-        var dates = [payload.metrics?.health?.measuredAt, payload.availableStress?.updatedAt].compactMap { $0 }
+        var dates = [payload.metrics?.health?.measuredAt].compactMap { $0 }
         if payload.hasScore { dates.append(payload.updatedAt) }
         return dates.max()
     }
@@ -465,6 +474,17 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
         localHealthManager?.usePressureReference(reference)
         if let data = try? JSONEncoder().encode(reference) {
             UserDefaults.standard.set(data, forKey: "watch.phone.pressureReference.v1")
+        }
+    }
+
+    private func rememberPhoneScoringHistory(_ payload: WatchSyncPayload) {
+        guard payload.collectionSource == .iPhone, let history = payload.metrics?.health?.scoringHistory,
+              history.isUsable(at: .now) else { return }
+        if let previous = phoneScoringHistory, previous.isUsable(at: .now), previous.asOf >= history.asOf { return }
+        phoneScoringHistory = history
+        localHealthManager?.useScoringHistory(history)
+        if let data = try? JSONEncoder().encode(history) {
+            UserDefaults.standard.set(data, forKey: scoringHistoryCacheKey)
         }
     }
 }
@@ -535,8 +555,8 @@ private extension WatchConnectivityManager {
     func apply(_ payload: WatchSyncPayload, note: String, syncBadge: WatchSyncBadge, receivedAt: Date = .now,
                recordPhoneReceipt: Bool = false, allowsStressAlert: Bool = true) {
         guard !payload.isSampleData, payload.sampleScenarioTitle == nil else { return }
-        if recordPhoneReceipt, payload.collectionSource != .appleWatch, payload.sentAt.timeIntervalSince1970.isFinite,
-           payload.sentAt <= Date.now.addingTimeInterval(300), payload.sentAt.timeIntervalSince1970 > lastPhonePayloadSentAt {
+        if recordPhoneReceipt, payload.collectionSource != .appleWatch,
+           payload.sentAt.isPlausible(at: .now), payload.sentAt.timeIntervalSince1970 > lastPhonePayloadSentAt {
             lastPhonePayloadSentAt = payload.sentAt.timeIntervalSince1970
             lastPhoneSyncAt = receivedAt
             UserDefaults.standard.set(receivedAt, forKey: "watch.phone.lastReceipt.v1")
@@ -547,7 +567,20 @@ private extension WatchConnectivityManager {
         localStore?.applySyncedInsights(payload, includeCurrent: false)
         if let localStore { history = localStore.history }
         rememberPhoneReference(payload)
-        var payload = payload
+        rememberPhoneScoringHistory(payload)
+        // Nightly context has its own clock and remains useful without a score.
+        // Adopt it before the core-score freshness guards can discard this packet.
+        if let previous = latestPayload {
+            let merged = previous.mergingNightlyVitals(payload.metrics?.health?.nightlyVitals, at: .now)
+            if merged != previous {
+                latestPayload = merged
+                self.metrics = merged.availableMetrics ?? .empty
+                if let data = try? JSONEncoder().encode(merged) {
+                    UserDefaults.standard.set(data, forKey: cacheKey)
+                }
+            }
+        }
+        var payload = payload.mergingNightlyVitals(latestPayload?.metrics?.health?.nightlyVitals, at: .now)
         if payload.statusMessage == "暂时无法读取健康数据，可在健康 App 中检查数据与访问设置。" {
             payload.statusMessage = "上次健康数据读取未完成，保留最近记录。"
         }
@@ -584,41 +617,48 @@ private extension WatchConnectivityManager {
                         (previous.collectionSource == payload.collectionSource && payload.sentAt <= previous.sentAt)
                 }
             } else { preservesCurrentHealth = incomingDate == nil && payload.sentAt <= previous.sentAt }
+            if previous.prefersPhoneScore(over: payload, at: .now) {
+                preservesCurrentHealth = true
+            } else if payload.prefersPhoneScore(over: previous, at: .now) {
+                preservesCurrentHealth = false
+            }
             if preservesCurrentHealth {
-                // Pressure has its own sampling clock. Keep the newer health and energy while adopting new pressure.
-                guard let incoming = payload.availableStress, !incoming.isStale,
-                      incoming.updatedAt <= .now, (0...100).contains(incoming.score),
-                      incoming.validUntil.timeIntervalSince1970.isFinite, incoming.validUntil >= incoming.updatedAt,
-                      incoming.updatedAt > (previous.availableStress?.updatedAt ?? .distantPast) else { return }
+                // Reapply the selected score: the local refresh may have just
+                // written its independent result to the store and widget.
                 let source = payload
                 payload = previous
-                payload.sentAt = source.sentAt
-                payload.stress = incoming
-                payload.stressScore = incoming.score
-                payload.stressLevelTitle = incoming.levelTitle
-                payload.stressAlgorithmVersion = source.stressAlgorithmVersion
-                payload.hourlyStress = source.availableHourlyStress
-                var metrics = payload.metrics ?? source.availableMetrics ?? .empty
-                metrics.stressScore = incoming.score
-                metrics.stressLevelTitle = incoming.levelTitle
-                if var health = metrics.health {
-                    health.pressureMeasurement = source.metrics?.health?.pressureMeasurement
-                    health.pressureContextPrepared = source.metrics?.health?.pressureContextPrepared
-                    health.pressureAlgorithmVersion = source.metrics?.health?.pressureAlgorithmVersion
-                    health.hrvTrend = source.metrics?.health?.hrvTrend
-                    metrics.health = health
+                // Pressure keeps its own clock without advancing the score clock.
+                if let incoming = source.availableStress, !incoming.isStale,
+                   incoming.updatedAt <= .now, (0...100).contains(incoming.score),
+                   incoming.validUntil.timeIntervalSince1970.isFinite, incoming.validUntil >= incoming.updatedAt,
+                   incoming.updatedAt > (previous.availableStress?.updatedAt ?? .distantPast) {
+                    payload.stress = incoming
+                    payload.stressScore = incoming.score
+                    payload.stressLevelTitle = incoming.levelTitle
+                    payload.stressAlgorithmVersion = source.stressAlgorithmVersion
+                    payload.hourlyStress = source.availableHourlyStress
+                    var metrics = payload.metrics ?? source.availableMetrics ?? .empty
+                    metrics.stressScore = incoming.score
+                    metrics.stressLevelTitle = incoming.levelTitle
+                    if var health = metrics.health {
+                        health.pressureMeasurement = source.metrics?.health?.pressureMeasurement
+                        health.pressureContextPrepared = source.metrics?.health?.pressureContextPrepared
+                        health.pressureAlgorithmVersion = source.metrics?.health?.pressureAlgorithmVersion
+                        health.hrvTrend = source.metrics?.health?.hrvTrend
+                        metrics.health = health
+                    }
+                    payload.metrics = metrics
                 }
-                payload.metrics = metrics
             }
         }
         if allowsStressAlert {
             stressAlerts.receive(stress: payload.availableStress, energyScore: payload.hasScore ? payload.energyScore : nil,
-                                 energyValidUntil: payload.hasScore ? payload.validUntil : nil)
+                                 energyValidUntil: payload.hasScore ? payload.availableScoreValidUntil : nil)
         }
         latestPayload = payload
         localStore?.applySyncedInsights(payload)
         hasScore = payload.hasScore
-        validUntil = payload.validUntil
+        validUntil = payload.availableScoreValidUntil
         statusMessage = payload.statusMessage
         pressure = payload.availableStress
         history = localStore?.history ?? payload.availableHistory
@@ -633,7 +673,7 @@ private extension WatchConnectivityManager {
             self.bodyStatus = .make(energyScore: payload.energyScore)
         }
         self.syncBadge = syncBadge
-        connectionNote = payload.collectionSource == .appleWatch ? note : (payload.statusMessage ?? note)
+        connectionNote = payload.collectionSource == .appleWatch ? note : (payload.statusMessage ?? "电量来源：iPhone")
 
         if !allowsStressAlert { stressAlerts.establishBaseline(pressure) }
 

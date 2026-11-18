@@ -51,11 +51,26 @@ targets:
         INFOPLIST_FILE: BodyEnergy/App/Info.plist
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
-        INFOPLIST_KEY_NSHealthShareUsageDescription: Body Energy 会读取你的健康数据，用于计算身体电量与恢复分数。
+        INFOPLIST_KEY_NSHealthShareUsageDescription: Body Energy 会读取心率、HRV、睡眠和活动数据以估计身体电量与恢复，并读取夜间呼吸频率及睡眠腕温供你查看个人趋势。
         INFOPLIST_KEY_NSHealthUpdateUsageDescription: Body Energy 会将你主动完成的手表运动及其活动能量保存到 Apple 健康。
         CODE_SIGN_ENTITLEMENTS: BodyEnergy/App/BodyEnergy.entitlements
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    scheme:
+      testTargets:
+        - BodyEnergyTests
+
+  BodyEnergyTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: BodyEnergy/Tests
+    dependencies:
+      - target: BodyEnergy
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tutoupifengxiaa.BodyEnergyTests
+        GENERATE_INFOPLIST_FILE: YES
 
   BodyEnergyWatch:
     type: application

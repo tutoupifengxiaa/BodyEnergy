@@ -106,7 +106,7 @@ struct ContentView: View {
         .sheet(item: $selectedMetric) { metric in
             NavigationStack {
                 if metric == .sleep {
-                    SleepDetailView(health: store.health)
+                    SleepDetailView(health: store.health, plan: store.sleepPlan)
                 } else {
                     HealthMetricDetailView(explanation: metricExplanation(for: metric),
                                            activities: store.activities, isPressure: metric == .pressure,
@@ -260,6 +260,11 @@ struct ContentView: View {
             }
             .font(.caption2)
             .foregroundStyle(.white.opacity(0.72))
+            if store.hasScore {
+                Text(store.health.energyEstimateNote)
+                    .font(.caption2)
+                    .foregroundStyle(.white.opacity(0.72))
+            }
             Button {
                 isShowingInsights = true
             } label: {
@@ -424,7 +429,7 @@ struct ContentView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
-                Text("暂无个人 SDNN 基线")
+                Text("SDNN 个人参考记录还不够")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -471,7 +476,7 @@ struct ContentView: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityHint("查看指标说明、个人基线和采样信息")
+        .accessibilityHint("查看指标说明、个人参考值和记录时间")
     }
 
     private func metricExplanation(for metric: HealthInsightMetric) -> HealthMetricExplanation {

@@ -169,8 +169,7 @@ final class WatchSyncPublisheriOS: NSObject, WatchSyncPublishing, WCSessionDeleg
     private nonisolated static func watchHealthPayload(from message: [String: Any]) -> WatchSyncPayload? {
         guard let payload = WatchSyncPayload(applicationContext: message),
               payload.collectionSource == .appleWatch,
-              payload.sentAt.timeIntervalSince1970.isFinite,
-              payload.sentAt <= Date.now.addingTimeInterval(300) else { return nil }
+              payload.sentAt.isPlausible(at: .now) else { return nil }
         return payload
     }
 
