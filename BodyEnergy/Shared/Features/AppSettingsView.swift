@@ -154,12 +154,16 @@ struct AppSettingsView: View {
                             if visible { settings.hiddenCards.remove(card) } else { settings.hiddenCards.insert(card) }
                         }
                     }))
-                    HStack {
+                    HStack(spacing: 8) {
                         Button("上移") { move(index, by: -1) }.disabled(index == 0)
-                        Spacer()
                         Button("下移") { move(index, by: 1) }.disabled(index == store.settings.homeCards.count - 1)
-                    }.font(.caption).buttonStyle(.bordered)
+                        Spacer()
+                    }
+                    .font(.caption)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                 }
+                .padding(.vertical, 2)
             }
         }
         #if os(watchOS)

@@ -10,8 +10,10 @@ struct WatchContentView: View {
     @State private var selectedMetric: HealthInsightMetric?
     @State private var selectedFeature: WatchFeature?
 
+    @ScaledMetric(relativeTo: .title2) private var watchEnergyScoreSize: CGFloat = 32
+    @ScaledMetric(relativeTo: .title3) private var watchStressScoreSize: CGFloat = 24
     private var mint: Color { viewModel.activities.preferences.settings.theme.tint }
-    private var cardColor: Color { mint.opacity(0.10) }
+    private var cardColor: Color { Color.white.opacity(0.09) }
 
     var body: some View {
         TabView(selection: $selectedPage) {
@@ -105,7 +107,7 @@ struct WatchContentView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)
-                    .background(cardColor, in: RoundedRectangle(cornerRadius: 18))
+                    .background(cardColor, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("查看训练安排与完整建议")
@@ -129,7 +131,7 @@ struct WatchContentView: View {
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                     .padding(10)
-                    .background(cardColor, in: RoundedRectangle(cornerRadius: 18))
+                    .background(cardColor, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("打开卡通表情与压力详情")
@@ -137,54 +139,85 @@ struct WatchContentView: View {
 
                 syncFooter(sampledAt: viewModel.metrics.health?.measuredAt ?? viewModel.pressure?.updatedAt)
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 6)
             .padding(.bottom, 24)
         }
     }
 
     private var scoreCard: some View {
-        VStack(spacing: 14) {
-            ZStack {
-                Circle().stroke(.white.opacity(0.12), lineWidth: 8)
-                Circle()
-                    .trim(from: 0, to: CGFloat(min(max(viewModel.snapshot.energyScore, 0), 100)) / 100)
-                    .stroke(mint.gradient, style: StrokeStyle(lineWidth: 8, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                VStack(spacing: 1) {
-                    Text("\(viewModel.snapshot.energyScore)")
-                        .font(.system(size: 36, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                    Text("电量 / 100")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.white.opacity(0.65))
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                ZStack {
+                    Circle().stroke(.white.opacity(0.14), lineWidth: 7)
+                    Circle()
+                        .trim(from: 0, to: CGFloat(min(max(viewModel.snapshot.energyScore, 0), 100)) / 100)
+                        .stroke(mint.gradient, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    VStack(spacing: 0) {
+                        Text("\(viewModel.snapshot.energyScore)")
+                            .font(.system(size: min(watchEnergyScoreSize, 38), weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                        Text("电量 / 100")
+                            .font(.caption2)
+                            .foregroundStyle(.white.opacity(0.72))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    .padding(.horizontal, 6)
                 }
-            }
-            .frame(width: 84, height: 84)
-            .padding(4)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("身体电量 \(viewModel.snapshot.energyScore) 分")
+                .frame(width: 72, height: 72)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("身体电量 \(viewModel.snapshot.energyScore) 分")
 
-            HStack {
-                Text(viewModel.isStale ? "上次记录" : viewModel.bodyStatus.state.title)
-                Spacer(minLength: 4)
-                Text("恢复 \(viewModel.explanation(for: .recovery).value)")
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(viewModel.isStale ? "上次记录" : viewModel.bodyStatus.state.title)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("恢复 \(viewModel.explanation(for: .recovery).value)")
+                            .font(.caption2.weight(.medium))
+                            .monospacedDigit()
+                            .foregroundStyle(.white.opacity(0.85))
+                        if viewModel.hasPressure {
+                            Button { selectedPage = 1 } label: {
+                                Text("\(viewModel.metrics.stressScore) · \(stressMood.title)")
+                                    .font(.caption2.weight(.semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(mint)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .font(.caption2.weight(.medium))
-            .foregroundStyle(mint)
 
             Text((viewModel.metrics.health ?? .empty).energyEstimateNote)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(14)
+        .padding(12)
         .frame(maxWidth: .infinity)
         .background(
             LinearGradient(
-                colors: [mint.opacity(0.24), mint.opacity(0.12)],
+                colors: [mint.opacity(0.24), mint.opacity(0.10)],
                 startPoint: .topLeading, endPoint: .bottomTrailing
             ),
-            in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(mint.opacity(0.26), lineWidth: 1)
         )
     }
 
@@ -298,54 +331,66 @@ struct WatchContentView: View {
     private var hourlyStressCard: some View {
         let today = viewModel.hourlyStress.filter { Calendar.current.isDateInToday($0.hour) }
         let scores = Dictionary(today.map { (Calendar.current.component(.hour, from: $0.hour), $0.score) }, uniquingKeysWith: { _, latest in latest })
-        let selected = selectedStressHour ?? today.last.map { Calendar.current.component(.hour, from: $0.hour) }
+        let estimatedHours = Set(today.filter { $0.heartRateEstimated == true }.map { Calendar.current.component(.hour, from: $0.hour) })
+        let selected = today.isEmpty ? nil : selectedStressHour ?? today.last.map { Calendar.current.component(.hour, from: $0.hour) }
         return VStack(alignment: .leading, spacing: 8) {
             Label("今日逐小时压力", systemImage: "chart.bar.xaxis")
                 .font(.caption.weight(.semibold))
             Text(selected.map { hour in scores[hour].map { "\(hour):00  \($0) 分" } ?? "\(hour):00 无采样" } ?? "今天暂无逐小时压力记录")
                 .font(.caption.weight(.semibold))
-            ZStack(alignment: .bottom) {
-                Rectangle().fill(.white.opacity(0.1)).frame(height: 1)
-                HStack(alignment: .bottom, spacing: 1) {
-                    ForEach(0..<24, id: \.self) { hour in
-                        Button { selectedStressHour = hour } label: {
-                            Group {
-                                if let score = scores[hour] {
-                                    RoundedRectangle(cornerRadius: 2)
-                                        .fill(hour == selected ? mint : mint.opacity(0.4))
-                                        .frame(width: 4, height: max(3, CGFloat(score) * 0.5))
-                                } else {
-                                    Color.clear.frame(width: 4, height: 1)
+                .monospacedDigit()
+            if !today.isEmpty {
+                GeometryReader { geometry in
+                    let slotWidth = geometry.size.width / 24
+                    let barWidth = max(2.5, slotWidth * 0.62)
+                    ZStack(alignment: .bottom) {
+                        Rectangle().fill(.white.opacity(0.12)).frame(height: 1)
+                        HStack(alignment: .bottom, spacing: 0) {
+                            ForEach(0..<24, id: \.self) { hour in
+                                let isSelected = hour == selected
+                                let isEstimated = estimatedHours.contains(hour)
+                                Button { selectedStressHour = hour } label: {
+                                    Group {
+                                        if let score = scores[hour] {
+                                            let barHeight = max(3, CGFloat(min(max(score, 0), 100)) * 0.48)
+                                            RoundedRectangle(cornerRadius: 1.5)
+                                                .fill(isSelected ? mint : mint.opacity(0.55))
+                                                .frame(width: barWidth, height: barHeight)
+                                        } else {
+                                            Color.clear.frame(width: barWidth, height: 1)
+                                        }
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 50, alignment: .bottom)
+                                    .contentShape(Rectangle())
                                 }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("\(hour) 点到 \(hour + 1) 点，" + (scores[hour].map { "压力 \($0) 分" + (isEstimated ? "，估算值" : "，HRV 实测") } ?? "无采样"))
                             }
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 50, alignment: .bottom)
-                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("\(hour) 点到 \(hour + 1) 点，" + (scores[hour].map { "压力 \($0) 分" } ?? "无采样"))
                     }
                 }
+                .frame(height: 50)
+                HStack(spacing: 0) {
+                    Text("00")
+                    Spacer()
+                    Text("06")
+                    Spacer()
+                    Text("12")
+                    Spacer()
+                    Text("18")
+                    Spacer()
+                    Text("24")
+                }
+                .font(.caption2)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
             }
-            .frame(height: 50)
-            HStack(spacing: 0) {
-                Text("00")
-                Spacer()
-                Text("06")
-                Spacer()
-                Text("12")
-                Spacer()
-                Text("18")
-                Spacer()
-                Text("24")
-            }
-            .font(.system(size: 8, weight: .medium, design: .rounded))
-            .monospacedDigit()
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
         }
-        .padding(12)
-        .background(cardColor, in: RoundedRectangle(cornerRadius: 20))
+        .padding(10)
+        .background(cardColor, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var metricsPage: some View {

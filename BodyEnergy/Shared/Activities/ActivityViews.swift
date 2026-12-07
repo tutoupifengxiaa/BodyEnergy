@@ -573,7 +573,15 @@ private func activityTime(_ duration: TimeInterval) -> String {
 
 private var activityPagePadding: CGFloat {
     #if os(watchOS)
-    8
+    10
+    #else
+    16
+    #endif
+}
+
+private var activityCardRadius: CGFloat {
+    #if os(watchOS)
+    16
     #else
     20
     #endif
@@ -592,14 +600,29 @@ private extension View {
         self
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(activityPagePadding)
-            .background(activityCardColor, in: RoundedRectangle(cornerRadius: 20))
+            .background(
+                RoundedRectangle(cornerRadius: activityCardRadius, style: .continuous)
+                    .fill(activityCardColor)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: activityCardRadius, style: .continuous)
+                            .strokeBorder(activityCardStroke, lineWidth: 1)
+                    )
+            )
     }
 
     var activityCardColor: Color {
         #if os(watchOS)
-        Color.white.opacity(0.075)
+        Color.white.opacity(0.09)
         #else
         Color(.secondarySystemGroupedBackground)
+        #endif
+    }
+
+    var activityCardStroke: Color {
+        #if os(watchOS)
+        Color.white.opacity(0.08)
+        #else
+        Color.primary.opacity(0.06)
         #endif
     }
 }

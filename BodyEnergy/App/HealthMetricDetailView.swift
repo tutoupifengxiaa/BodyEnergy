@@ -14,7 +14,7 @@ struct HealthMetricDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 14) {
                 readingCard
                 if isPressure, activities != nil { pressureActions }
                 if let comparison = explanation.comparison {
@@ -24,8 +24,8 @@ struct HealthMetricDetailView: View {
                 textCard("对电量与恢复的影响", text: explanation.influence)
                 sampleCard
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
             .padding(.bottom, 24)
         }
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
@@ -64,16 +64,22 @@ struct HealthMetricDetailView: View {
                     .foregroundStyle(.secondary)
             }
             Text(explanation.statusTitle)
-                .font(.subheadline.weight(.medium))
+                .font(.caption.weight(.medium))
                 .foregroundStyle(explanation.isStale ? Color.orange : Color.secondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(
+                    (explanation.isStale ? Color.orange : Color.secondary).opacity(0.12),
+                    in: Capsule()
+                )
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
+        .padding(16)
         .background(cardBackground)
     }
 
     private var sampleCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             Label("采集时间", systemImage: "clock")
                 .font(.headline)
             if let sampledAt = explanation.sampledAt {
@@ -94,12 +100,12 @@ struct HealthMetricDetailView: View {
                 .font(.caption2).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
+        .padding(16)
         .background(cardBackground)
     }
 
     private var pressureActions: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             Text("此刻可以做什么").font(.headline)
             Button { isShowingBreathing = true } label: {
                 Label("呼吸 \(activities?.preferences.settings.breathingMinutes ?? 1) 分钟", systemImage: "wind")
@@ -109,15 +115,14 @@ struct HealthMetricDetailView: View {
                 Label("记录感受", systemImage: "face.smiling")
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .buttonStyle(.bordered)
         }
         .buttonStyle(.bordered)
-        .padding(20)
+        .padding(16)
         .background(cardBackground)
     }
 
     private func textCard(_ title: String, text: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             Text(title)
                 .font(.headline)
             Text(text)
@@ -125,12 +130,16 @@ struct HealthMetricDetailView: View {
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
+        .padding(16)
         .background(cardBackground)
     }
 
     private var cardBackground: some View {
-        RoundedRectangle(cornerRadius: 22, style: .continuous)
+        RoundedRectangle(cornerRadius: 20, style: .continuous)
             .fill(Color(.secondarySystemGroupedBackground))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
+            )
     }
 }

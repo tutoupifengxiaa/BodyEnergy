@@ -12,6 +12,7 @@ struct InsightsView: View {
     @State private var selectedMetric: InsightMetric = .energy
     @State private var selectedObservationDate: Date?
     @State private var selectedTrendDate: Date?
+    @State private var showsAssessmentEvidence = false
     @State private var showsFeedbackEvidence = false
 
     init(appStore: AppStore) {
@@ -193,16 +194,35 @@ struct InsightsView: View {
                     .font(.caption2).foregroundStyle(.secondary)
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text("依据与局限").font(.caption.weight(.semibold))
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("HRV 与自我感受的关联因人和测量方式而异；手表热量和睡眠分期也存在误差。研究支持参考这些信息，并未验证这里的总分公式。")
-                    Link("2025：HRV 与日常感受", destination: URL(string: "https://pubmed.ncbi.nlm.nih.gov/40732543/")!)
-                    Link("2026：夜间 HRV 与自我感受的差异", destination: URL(string: "https://pubmed.ncbi.nlm.nih.gov/41755264/")!)
-                    Link("2026：Apple Watch 测量准确度", destination: URL(string: "https://pubmed.ncbi.nlm.nih.gov/41513748/")!)
-                    Link("2024：腕表睡眠分期与 PSG 对照", destination: URL(string: "https://pubmed.ncbi.nlm.nih.gov/39460013/")!)
-                }.font(.caption2).foregroundStyle(.secondary)
+                Button {
+                    showsAssessmentEvidence.toggle()
+                } label: {
+                    HStack {
+                        Text("依据与局限").font(.caption.weight(.semibold))
+                        Spacer()
+                        Image(systemName: showsAssessmentEvidence ? "chevron.up" : "chevron.down")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(showsAssessmentEvidence ? "已展开" : "已收起")
+
+                if showsAssessmentEvidence {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("HRV 与自我感受的关联因人和测量方式而异；手表热量和睡眠分期也存在误差。研究支持参考这些信息，并未验证这里的总分公式。")
+                        Link("2025：HRV 与日常感受", destination: URL(string: "https://pubmed.ncbi.nlm.nih.gov/40732543/")!)
+                        Link("2026：夜间 HRV 与自我感受的差异", destination: URL(string: "https://pubmed.ncbi.nlm.nih.gov/41755264/")!)
+                        Link("2026：Apple Watch 测量准确度", destination: URL(string: "https://pubmed.ncbi.nlm.nih.gov/41513748/")!)
+                        Link("2024：腕表睡眠分期与 PSG 对照", destination: URL(string: "https://pubmed.ncbi.nlm.nih.gov/39460013/")!)
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                }
             }
-            .font(.caption)
+            .padding(10)
+            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             Divider()
             Text(appStore.isScoreStale ? "上次电量变化明细" : "本次醒来后的电量变化")
                 .font(.headline)
@@ -597,7 +617,15 @@ struct InsightsView: View {
 
 private var insightsPadding: CGFloat {
     #if os(watchOS)
-    8
+    10
+    #else
+    16
+    #endif
+}
+
+private var insightsCardRadius: CGFloat {
+    #if os(watchOS)
+    16
     #else
     20
     #endif
@@ -622,13 +650,22 @@ private var insightsScoreSize: CGFloat {
 private extension View {
     func insightsCard() -> some View {
         #if os(watchOS)
-        let background = Color.white.opacity(0.075)
+        let background = Color.white.opacity(0.09)
+        let stroke = Color.white.opacity(0.08)
         #else
         let background = Color(.secondarySystemGroupedBackground)
+        let stroke = Color.primary.opacity(0.06)
         #endif
         return self
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(insightsPadding)
-            .background(background, in: RoundedRectangle(cornerRadius: 20))
+            .background(
+                RoundedRectangle(cornerRadius: insightsCardRadius, style: .continuous)
+                    .fill(background)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: insightsCardRadius, style: .continuous)
+                            .strokeBorder(stroke, lineWidth: 1)
+                    )
+            )
     }
 }

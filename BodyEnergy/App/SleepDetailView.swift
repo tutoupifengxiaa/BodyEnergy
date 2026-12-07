@@ -12,7 +12,7 @@ struct SleepDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 14) {
                 summaryCard
                 if let history = health.sleepHistory { sleepHistoryCard(history) }
                 if let plan { sleepPlanCard(plan) }
@@ -31,8 +31,8 @@ struct SleepDetailView: View {
                 noteCard(explanation.influence)
                 dataTimeCard
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
             .padding(.bottom, 24)
         }
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
@@ -236,7 +236,14 @@ private extension View {
     func sleepCard() -> some View {
         self
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(20)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22))
+            .padding(16)
+            .background(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(Color(.secondarySystemGroupedBackground))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
+                    )
+            )
     }
 }

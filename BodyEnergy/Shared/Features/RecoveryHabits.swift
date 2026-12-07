@@ -142,9 +142,51 @@ struct RecoveryHabitsView: View {
                 if let feedback = store.feedback { Text(feedback).font(.caption).foregroundStyle(.secondary) }
                 Text("近 7 天：\(weekCompleted(on: context.date)) 天完成目标或安排休息").font(.caption).foregroundStyle(.secondary)
                 Button("调整目标") { showsGoals = true }.font(.caption)
-            }.padding().background(.thinMaterial, in: RoundedRectangle(cornerRadius: 20))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(habitCardPadding)
+            .background(
+                RoundedRectangle(cornerRadius: habitCardRadius, style: .continuous)
+                    .fill(habitCardFill)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: habitCardRadius, style: .continuous)
+                            .strokeBorder(habitCardStroke, lineWidth: 1)
+                    )
+            )
         }
         .sheet(isPresented: $showsGoals) { AppSettingsView(store: store.preferences) }
+    }
+
+    private var habitCardPadding: CGFloat {
+        #if os(watchOS)
+        10
+        #else
+        16
+        #endif
+    }
+
+    private var habitCardRadius: CGFloat {
+        #if os(watchOS)
+        16
+        #else
+        20
+        #endif
+    }
+
+    private var habitCardFill: Color {
+        #if os(watchOS)
+        Color.white.opacity(0.09)
+        #else
+        Color(.secondarySystemGroupedBackground)
+        #endif
+    }
+
+    private var habitCardStroke: Color {
+        #if os(watchOS)
+        Color.white.opacity(0.08)
+        #else
+        Color.primary.opacity(0.06)
+        #endif
     }
 
     private func goal(for habit: RecoveryHabit) -> String {

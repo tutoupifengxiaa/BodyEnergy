@@ -6,6 +6,7 @@ struct ContentView: View {
     @State private var isShowingRecommendationDetail = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorScheme) private var colorScheme
+    @ScaledMetric(relativeTo: .largeTitle) private var heroScoreSize: CGFloat = 48
     @State private var selectedHistoryDate: Date?
     @State private var selectedBatteryDate: Date?
     @State private var selectedStressHour: Int?
@@ -57,7 +58,7 @@ struct ContentView: View {
 
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(spacing: 20) {
+                    VStack(spacing: 14) {
                         heroCard
                             .id("energy")
                         ForEach(store.preferences.settings.homeCards.filter {
@@ -68,17 +69,23 @@ struct ContentView: View {
                         Button {
                             isShowingHistory = true
                         } label: {
-                            Label("活动与感受历史", systemImage: "clock.arrow.circlepath")
-                                .font(.subheadline.weight(.medium))
-                                .frame(maxWidth: .infinity)
-                                .padding(16)
-                                .background(cardBackground)
+                            HStack {
+                                Label("活动与感受历史", systemImage: "clock.arrow.circlepath")
+                                    .font(.subheadline.weight(.medium))
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(16)
+                            .background(cardBackground)
                         }
                         .buttonStyle(.plain)
                         dataTimeSection
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 8)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
                     .padding(.bottom, 28)
                 }
                 .scrollIndicators(.hidden)
@@ -166,7 +173,7 @@ struct ContentView: View {
     }
 
     private var dataTimeSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             Label("采集时间", systemImage: "clock").font(.headline)
             if let date = store.health.measuredAt {
                 Text(AppDateTime.timestamp(date))
@@ -180,13 +187,13 @@ struct ContentView: View {
         .foregroundStyle(.secondary)
         .monospacedDigit()
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
+        .padding(16)
         .background(cardBackground)
     }
 
     private var topHeader: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(Self.dayFormatter.string(from: .now))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -205,8 +212,9 @@ struct ContentView: View {
                             .font(.body.weight(.semibold))
                     }
                 }
-                .frame(width: 44, height: 44)
+                .frame(width: 40, height: 40)
                 .background(Color(.secondarySystemGroupedBackground), in: Circle())
+                .overlay(Circle().strokeBorder(Color.primary.opacity(0.06), lineWidth: 1))
             }
             .disabled(store.isLoadingHealth)
             .accessibilityLabel("刷新健康数据")
@@ -215,37 +223,41 @@ struct ContentView: View {
             } label: {
                 Image(systemName: "gearshape")
                     .font(.body.weight(.semibold))
-                    .frame(width: 44, height: 44)
+                    .frame(width: 40, height: 40)
                     .background(Color(.secondarySystemGroupedBackground), in: Circle())
+                    .overlay(Circle().strokeBorder(Color.primary.opacity(0.06), lineWidth: 1))
             }
             .accessibilityLabel("设置首页、主题和提醒")
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, 16)
         .padding(.top, 8)
-        .padding(.bottom, 16)
+        .padding(.bottom, 12)
     }
 
     private var heroCard: some View {
-        VStack(spacing: 22) {
+        let themeTint = store.preferences.settings.theme.tint
+        return VStack(alignment: .leading, spacing: 16) {
             HStack {
                 Label("今日电量", systemImage: "bolt.fill")
                     .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.92))
                 Spacer()
                 Text(store.hasScore ? bodyStatus.state.title : "暂无评分")
                     .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white)
                     .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(.white.opacity(0.12), in: Capsule())
+                    .padding(.vertical, 5)
+                    .background(.white.opacity(0.14), in: Capsule())
             }
 
             Group {
                 if dynamicTypeSize.isAccessibilitySize {
-                    VStack(spacing: 24) {
+                    VStack(spacing: 18) {
                         scoreRing
                         heroDetails
                     }
                 } else {
-                    HStack(spacing: 18) {
+                    HStack(alignment: .center, spacing: 18) {
                         scoreRing
                         heroDetails
                     }
@@ -253,18 +265,25 @@ struct ContentView: View {
             }
             .frame(maxWidth: .infinity)
 
-            HStack(spacing: 6) {
-                Circle().fill(store.preferences.settings.theme.tint).frame(width: 5, height: 5)
-                Text(store.isLoadingHealth ? "读取中" : store.dataStatusTitle)
-                Spacer()
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Circle().fill(themeTint).frame(width: 6, height: 6)
+                    Text(store.isLoadingHealth ? "读取中" : store.dataStatusTitle)
+                    Spacer()
+                }
+                .font(.caption2)
+                .foregroundStyle(.white.opacity(0.78))
+
+                if store.hasScore {
+                    Text(store.health.energyEstimateNote)
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.68))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
-            .font(.caption2)
-            .foregroundStyle(.white.opacity(0.72))
-            if store.hasScore {
-                Text(store.health.energyEstimateNote)
-                    .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.72))
-            }
+
+            Rectangle().fill(.white.opacity(0.12)).frame(height: 1)
+
             Button {
                 isShowingInsights = true
             } label: {
@@ -272,76 +291,142 @@ struct ContentView: View {
                     Label("电量时间线 · 趋势与周报", systemImage: "chart.xyaxis.line")
                     Spacer()
                     Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.7))
                 }
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.white)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
-        .padding(22)
+        .padding(18)
         .foregroundStyle(.white)
-        .background(
-            LinearGradient(
-                colors: [Color(red: 0.10, green: 0.24, blue: 0.22), Color(red: 0.06, green: 0.15, blue: 0.14)],
-                startPoint: .topLeading, endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(cornerRadius: 28, style: .continuous)
+        .background {
+            ZStack {
+                Color(red: 0.08, green: 0.10, blue: 0.12)
+                LinearGradient(
+                    colors: [themeTint.opacity(0.28), themeTint.opacity(0.08)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        }
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(themeTint.opacity(0.24), lineWidth: 1)
         )
     }
 
     private var scoreRing: some View {
-        ZStack {
-            Circle().stroke(.white.opacity(0.10), lineWidth: 11)
+        let themeTint = store.preferences.settings.theme.tint
+        return ZStack {
+            Circle().stroke(.white.opacity(0.12), lineWidth: 11)
             Circle()
                 .trim(from: 0, to: energyProgress)
-                .stroke(store.preferences.settings.theme.tint.gradient, style: StrokeStyle(lineWidth: 11, lineCap: .round))
+                .stroke(themeTint.gradient, style: StrokeStyle(lineWidth: 11, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .animation(.easeInOut(duration: 0.4), value: energyProgress)
             VStack(spacing: 2) {
                 Text(store.hasScore ? "\(energyScore)" : "—")
-                    .font(.system(size: 52, weight: .semibold, design: .rounded))
+                    .font(.system(size: min(heroScoreSize, 60), weight: .semibold, design: .rounded))
                     .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                 Text("电量 / 100")
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.65))
+                    .font(.caption2)
+                    .foregroundStyle(.white.opacity(0.76))
             }
+            .padding(.horizontal, 12)
         }
-        .frame(width: 148, height: 148)
-        .padding(6)
+        .frame(width: 138, height: 138)
+        .padding(4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(store.hasScore ? "身体电量，\(energyScore) 分，\(bodyStatus.state.title)" : "身体电量暂无评分")
     }
 
     private var heroDetails: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 14) {
             Button {
                 selectedMetric = .recovery
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 4) {
                         Text("晨间恢复")
+                        Spacer(minLength: 4)
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.55))
                     }
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.65))
+                    .foregroundStyle(.white.opacity(0.76))
                     Text(store.recoveryScoreForDisplay.map(String.init) ?? "—")
                         .font(.system(.title, design: .rounded, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(.white)
                 }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
             .accessibilityHint("查看恢复分数说明")
+
             Rectangle().fill(.white.opacity(0.14)).frame(height: 1)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(store.hasPressure && store.isPressureStale ? "上次压力变化" : "最近压力变化")
+
+            Button {
+                selectedMetric = .pressure
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 4) {
+                        Text(store.hasPressure && store.isPressureStale ? "上次压力变化" : "最近压力变化")
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.55))
+                    }
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.65))
-                Text(store.pressure?.levelTitle ?? pressureDataStatus.title)
-                    .font(.headline)
-                    .foregroundStyle(store.preferences.settings.theme.tint)
+                    .foregroundStyle(.white.opacity(0.76))
+
+                    if let pressure = store.pressure {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text("\(pressure.score)")
+                                    .font(.system(.title, design: .rounded, weight: .semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.white)
+                                Text(pressure.levelTitle)
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(.white.opacity(0.92))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(.white.opacity(0.14), in: Capsule())
+                            }
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("\(pressure.score)")
+                                    .font(.system(.title, design: .rounded, weight: .semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.white)
+                                Text(pressure.levelTitle)
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(.white.opacity(0.92))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(.white.opacity(0.14), in: Capsule())
+                            }
+                        }
+                    } else {
+                        Text(pressureDataStatus.title)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.white.opacity(0.88))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("查看压力指标说明")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
@@ -352,27 +437,43 @@ struct ContentView: View {
         if !store.hasPressure || store.isPressureStale || store.healthErrorMessage != nil {
             let status = pressureDataStatus
             VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Label("数据状态", systemImage: "info.circle")
-                        .font(.subheadline.weight(.semibold))
+                HStack(spacing: 8) {
+                    Image(systemName: "info.circle.fill")
+                        .foregroundStyle(accent)
+                    Text("数据状态")
+                        .font(.headline)
                     Spacer()
-                    if store.isLoadingHealth { ProgressView() }
+                    if store.isLoadingHealth { ProgressView().controlSize(.small) }
                 }
                 Text(status.title)
                     .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.primary)
                 Text(status.detail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let message = store.healthErrorMessage {
                     Divider()
-                    Label(message, systemImage: "exclamationmark.circle")
+                    Label(message, systemImage: "clock.badge.questionmark")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(18)
-            .background(cardBackground)
+            .padding(16)
+            .background(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(Color(.secondarySystemGroupedBackground))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .fill(accent.opacity(0.06))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .strokeBorder(accent.opacity(0.18), lineWidth: 1)
+                    )
+            )
         }
     }
 
@@ -439,7 +540,7 @@ struct ContentView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(20)
+        .padding(16)
         .background(cardBackground)
     }
 
@@ -448,13 +549,13 @@ struct ContentView: View {
         return Button {
             selectedMetric = metric
         } label: {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 7) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 6) {
                     Image(systemName: icon).foregroundStyle(tint)
                     Text(explanation.title).foregroundStyle(.secondary)
                     Spacer(minLength: 2)
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.caption2.weight(.semibold))
                         .foregroundStyle(.tertiary)
                 }
                 .font(.caption.weight(.medium))
@@ -470,8 +571,8 @@ struct ContentView: View {
                     .foregroundStyle(explanation.isStale ? Color.orange : Color.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(minHeight: 96, alignment: .topLeading)
-            .padding(18)
+            .frame(minHeight: 92, alignment: .topLeading)
+            .padding(14)
             .background(cardBackground)
         }
         .buttonStyle(.plain)
@@ -489,47 +590,58 @@ struct ContentView: View {
     private var hourlyStressCard: some View {
         let today = store.hourlyStress.filter { Calendar.current.isDateInToday($0.hour) }
         let scores = Dictionary(today.map { (Calendar.current.component(.hour, from: $0.hour), $0.score) }, uniquingKeysWith: { _, latest in latest })
+        let estimatedHours = Set(today.filter { $0.heartRateEstimated == true }.map { Calendar.current.component(.hour, from: $0.hour) })
         let selected = today.isEmpty ? nil : selectedStressHour ?? today.last.map { Calendar.current.component(.hour, from: $0.hour) }
-        return VStack(alignment: .leading, spacing: 18) {
+        return VStack(alignment: .leading, spacing: 14) {
             Label("今日逐小时压力", systemImage: "chart.bar.xaxis")
                 .font(.headline)
-            if let selected, let score = scores[selected] {
-                chartSummary(score: score,
-                             detail: String(format: "%02d:00–%02d:00", selected, selected + 1)
-                                + (today.first { Calendar.current.component(.hour, from: $0.hour) == selected }?.heartRateEstimated == true ? " · 估算值" : ""),
-                             tint: pressureChartTint(score), status: StressAnalyzer().level(for: score).title)
-            } else if let selected {
-                chartSummary(score: nil,
-                             detail: String(format: "%02d:00–%02d:00 · 无采样", selected, selected + 1),
-                             tint: accent)
-            } else {
-                if !store.hasPressure || store.isPressureStale {
-                    VStack(alignment: .leading, spacing: 6) {
+
+            if today.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    if !store.hasPressure || store.isPressureStale {
                         Text(pressureDataStatus.title)
-                            .font(.subheadline)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.primary)
                         Text(pressureDataStatus.detail)
                             .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("今天暂无逐小时压力记录")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                     }
-                    .foregroundStyle(.secondary)
-                } else {
-                    Text("今天暂无逐小时压力记录")
-                        .font(.subheadline).foregroundStyle(.secondary)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(accent.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            } else {
+                if let selected, let score = scores[selected] {
+                    chartSummary(score: score,
+                                 detail: String(format: "%02d:00–%02d:00", selected, selected + 1)
+                                    + (estimatedHours.contains(selected) ? " · 估算值" : ""),
+                                 tint: pressureChartTint(score), status: StressAnalyzer().level(for: score).title)
+                } else if let selected {
+                    chartSummary(score: nil,
+                                 detail: String(format: "%02d:00–%02d:00 · 无采样", selected, selected + 1),
+                                 tint: accent)
+                }
+                HomeScoreBarChart(
+                    values: (0..<24).map { hour in
+                        let isEstimated = estimatedHours.contains(hour)
+                        return HomeScoreBarChart.Value(id: hour, score: scores[hour], label: "",
+                            tint: accent,
+                            accessibilityLabel: "\(hour) 点到 \(hour + 1) 点，" +
+                                (scores[hour].map { "压力 \($0) 分" + (isEstimated ? "，估算值" : "，HRV 实测") } ?? "无采样"))
+                    }, selectedID: selected, isHourly: true
+                ) { selectedStressHour = $0 }
+                Text("\(today.filter { $0.heartRateEstimated != true }.count) 个小时有 HRV 实测 · 其余为估算（清醒按心率，睡眠沿用上次）")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            HomeScoreBarChart(
-                values: (0..<24).map { hour in
-                    HomeScoreBarChart.Value(id: hour, score: scores[hour], label: "",
-                        tint: accent,
-                        accessibilityLabel: "\(hour) 点到 \(hour + 1) 点，" +
-                            (scores[hour].map { "压力 \($0) 分" } ?? "无采样"))
-                }, selectedID: selected, isHourly: true
-            ) { selectedStressHour = $0 }
-            Text("\(today.filter { $0.heartRateEstimated != true }.count) 个小时有 HRV 实测 · 其余为估算（清醒按心率，睡眠沿用上次）")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
             pressureActions
         }
-        .padding(20)
+        .padding(16)
         .background(cardBackground)
         .id("stress")
     }
@@ -538,7 +650,7 @@ struct ContentView: View {
         let days = HistoryDay.recentWeek(store.pressureHistory)
         let selected = days.first { $0.date == selectedHistoryDate } ?? days.last { $0.metrics?.stressScore != nil } ?? days[6]
         let values = days.compactMap { $0.metrics?.stressScore }
-        return VStack(alignment: .leading, spacing: 18) {
+        return VStack(alignment: .leading, spacing: 14) {
             HStack {
                 sectionHeader("近 7 天压力")
                 Spacer()
@@ -579,12 +691,12 @@ struct ContentView: View {
                 }
             }
         }
-        .padding(20)
+        .padding(16)
         .background(cardBackground)
     }
 
     private var recommendationCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
                 sectionHeader("今日建议")
                 Spacer()
@@ -617,7 +729,7 @@ struct ContentView: View {
                     .buttonStyle(.bordered)
             }
         }
-        .padding(20)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(cardBackground)
     }
@@ -697,8 +809,12 @@ struct ContentView: View {
     }
 
     private var cardBackground: some View {
-        RoundedRectangle(cornerRadius: 22, style: .continuous)
+        RoundedRectangle(cornerRadius: 20, style: .continuous)
             .fill(Color(.secondarySystemGroupedBackground))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
+            )
     }
 
 }
@@ -718,10 +834,10 @@ private struct HomeScoreBarChart: View {
     let onSelect: (Int) -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    private var plotHeight: CGFloat { dynamicTypeSize.isAccessibilitySize ? 160 : 144 }
+    private var plotHeight: CGFloat { dynamicTypeSize.isAccessibilitySize ? 160 : 140 }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .trailing, spacing: 0) {
                 Text("100")
                 Spacer(minLength: 0)
@@ -735,7 +851,7 @@ private struct HomeScoreBarChart: View {
             .frame(height: plotHeight)
             .accessibilityHidden(true)
 
-            VStack(spacing: 9) {
+            VStack(spacing: 8) {
                 GeometryReader { geometry in
                     ZStack(alignment: .bottom) {
                         Path { path in
@@ -745,7 +861,7 @@ private struct HomeScoreBarChart: View {
                                 path.addLine(to: CGPoint(x: geometry.size.width, y: y))
                             }
                         }
-                        .stroke(Color.secondary.opacity(0.16), style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
+                        .stroke(Color.secondary.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
                         .accessibilityHidden(true)
 
                         HStack(alignment: .bottom, spacing: 0) {
@@ -763,19 +879,41 @@ private struct HomeScoreBarChart: View {
 
     private func bar(_ value: Value, width: CGFloat) -> some View {
         let isSelected = value.id == selectedID
+        let barWidth = min(isHourly ? 8 : 24, max(4, width * 0.6))
+        let radius: CGFloat = isHourly ? 3 : 6
         return Button { onSelect(value.id) } label: {
             ZStack(alignment: .bottom) {
                 RoundedRectangle(cornerRadius: isHourly ? 5 : 9, style: .continuous)
-                    .fill(value.tint.opacity(isSelected ? 0.08 : 0))
-                    .padding(.horizontal, isHourly ? 1 : 3)
+                    .fill(value.tint.opacity(isSelected ? 0.14 : 0))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: isHourly ? 5 : 9, style: .continuous)
+                            .strokeBorder(value.tint.opacity(isSelected ? 0.35 : 0), lineWidth: 1)
+                    )
+                    .padding(.horizontal, isHourly ? 0.5 : 3)
                 if let score = value.score {
-                    RoundedRectangle(cornerRadius: isHourly ? 3 : 6, style: .continuous)
-                        .fill(LinearGradient(
-                            colors: [value.tint.opacity(isSelected ? 1 : 0.75),
-                                     value.tint.opacity(isSelected ? 0.56 : 0.28)],
-                            startPoint: .top, endPoint: .bottom))
-                        .frame(width: min(isHourly ? 9 : 26, width * 0.58),
-                               height: max(3, plotHeight * CGFloat(bounded(score, to: 0...100)) / 100))
+                    // Every bar leaves room for the selection dot, so heights stay comparable.
+                    let dotSpace: CGFloat = isHourly ? 7 : 9
+                    let barHeight = max(4, (plotHeight - dotSpace) * CGFloat(bounded(score, to: 0...100)) / 100)
+                    VStack(spacing: 3) {
+                        if isSelected {
+                            Circle()
+                                .fill(value.tint)
+                                .frame(width: isHourly ? 4 : 6, height: isHourly ? 4 : 6)
+                        }
+                        RoundedRectangle(cornerRadius: radius, style: .continuous)
+                            .fill(LinearGradient(
+                                colors: [
+                                    value.tint.opacity(isSelected ? 1.0 : 0.78),
+                                    value.tint.opacity(isSelected ? 0.62 : 0.32)
+                                ],
+                                startPoint: .top, endPoint: .bottom))
+                            .frame(width: barWidth, height: barHeight)
+                    }
+                } else {
+                    Capsule()
+                        .fill(Color.secondary.opacity(isSelected ? 0.45 : 0.18))
+                        .frame(width: max(3, barWidth * 0.55), height: 2)
+                        .padding(.bottom, 2)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -813,9 +951,9 @@ private struct HomeScoreBarChart: View {
                         .font(.caption2.weight(value.id == selectedID ? .semibold : .regular))
                         .monospacedDigit()
                         .foregroundStyle(value.id == selectedID ? value.tint : Color.secondary)
-                        .padding(.vertical, 4)
+                        .padding(.vertical, 3)
                         .frame(maxWidth: .infinity)
-                        .background(value.tint.opacity(value.id == selectedID ? 0.09 : 0), in: Capsule())
+                        .background(value.tint.opacity(value.id == selectedID ? 0.14 : 0), in: Capsule())
                 }
             }
             .accessibilityHidden(true)
