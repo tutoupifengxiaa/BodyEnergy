@@ -9,14 +9,14 @@ struct RecommendationDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 14) {
                 headerCard
                 purposeCard
                 stepsCard
                 cautionCard
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
             .padding(.bottom, 24)
         }
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
@@ -59,16 +59,11 @@ struct RecommendationDetailView: View {
             }
             .buttonStyle(.borderedProminent)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .background(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(Color(.secondarySystemGroupedBackground))
-        )
+        .appCard()
     }
 
     private var purposeCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             Text("训练目的")
                 .font(.headline)
 
@@ -76,12 +71,7 @@ struct RecommendationDetailView: View {
                 .font(.body)
                 .foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .background(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(Color(.secondarySystemGroupedBackground))
-        )
+        .appCard()
     }
 
     private var stepsCard: some View {
@@ -93,9 +83,9 @@ struct RecommendationDetailView: View {
                 HStack(alignment: .top, spacing: 12) {
                     Text("\(index + 1)")
                         .font(.footnote.weight(.semibold))
-                        .foregroundColor(.white)
+                        .foregroundStyle(Color.accentColor)
                         .frame(width: 24, height: 24)
-                        .background(Color.accentColor, in: Circle())
+                        .background(Color.accentColor.opacity(0.16), in: Circle())
 
                     Text(step)
                         .font(.body)
@@ -104,16 +94,11 @@ struct RecommendationDetailView: View {
                 }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .background(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(Color(.secondarySystemGroupedBackground))
-        )
+        .appCard()
     }
 
     private var cautionCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             Text("注意事项")
                 .font(.headline)
 
@@ -121,12 +106,7 @@ struct RecommendationDetailView: View {
                 .font(.body)
                 .foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .background(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(Color(.secondarySystemGroupedBackground))
-        )
+        .appCard()
     }
 
     private func infoChip(title: String, value: String, tint: Color) -> some View {

@@ -56,7 +56,7 @@ struct FitnessAgeView: View {
                 .font(.caption).foregroundStyle(.secondary)
             Link("查看参考研究与数据表", destination: URL(string: "https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0209897")!)
                 .font(.caption)
-        }.frame(maxWidth: .infinity, alignment: .leading).padding()
-            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 20))
+        }
+        .appCard()
     }
 }

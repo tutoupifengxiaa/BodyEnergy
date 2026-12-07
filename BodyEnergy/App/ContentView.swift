@@ -479,7 +479,8 @@ struct ContentView: View {
 
     private var metricsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            sectionHeader("健康指标")
+            Label("健康指标", systemImage: "heart")
+                .font(.headline)
             LazyVGrid(
                 columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2),
                 spacing: 12
@@ -634,10 +635,26 @@ struct ContentView: View {
                                 (scores[hour].map { "压力 \($0) 分" + (isEstimated ? "，估算值" : "，HRV 实测") } ?? "无采样"))
                     }, selectedID: selected, isHourly: true
                 ) { selectedStressHour = $0 }
-                Text("\(today.filter { $0.heartRateEstimated != true }.count) 个小时有 HRV 实测 · 其余为估算（清醒按心率，睡眠沿用上次）")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .top, spacing: 6) {
+                    HStack(spacing: 3) {
+                        RoundedRectangle(cornerRadius: 2, style: .continuous)
+                            .fill(accent)
+                            .frame(width: 7, height: 7)
+                        RoundedRectangle(cornerRadius: 2, style: .continuous)
+                            .fill(accent.opacity(0.20))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                                    .strokeBorder(accent.opacity(0.75), style: StrokeStyle(lineWidth: 1, dash: [2, 1.5]))
+                            )
+                            .frame(width: 7, height: 7)
+                    }
+                    .padding(.top, 3)
+                    .accessibilityHidden(true)
+                    Text("\(today.filter { $0.heartRateEstimated != true }.count) 个小时有 HRV 实测 · 其余为估算（清醒按心率，睡眠沿用上次）")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             pressureActions
         }
@@ -652,7 +669,8 @@ struct ContentView: View {
         let values = days.compactMap { $0.metrics?.stressScore }
         return VStack(alignment: .leading, spacing: 14) {
             HStack {
-                sectionHeader("近 7 天压力")
+                Label("近 7 天压力", systemImage: "chart.xyaxis.line")
+                    .font(.headline)
                 Spacer()
                 Button("趋势") { isShowingInsights = true }
                     .font(.caption.weight(.medium))
@@ -698,7 +716,8 @@ struct ContentView: View {
     private var recommendationCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                sectionHeader("今日建议")
+                Label("今日建议", systemImage: "figure.run")
+                    .font(.headline)
                 Spacer()
                 Button("偏好") { isShowingPreferences = true }
                     .font(.caption.weight(.medium))

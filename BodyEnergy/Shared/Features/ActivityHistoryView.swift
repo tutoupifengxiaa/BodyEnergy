@@ -54,7 +54,16 @@ struct ActivityHistoryView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if records.isEmpty {
-                    Text("这段时间尚无此类记录。").font(.caption).foregroundStyle(.secondary)
+                    VStack(spacing: 8) {
+                        Image(systemName: "clock.arrow.circlepath")
+                            .font(.title3)
+                            .foregroundStyle(.secondary)
+                        Text("这段时间尚无此类记录。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 16)
                 }
                 ForEach(dates, id: \.self) { date in
                     Section(AppDateTime.day(date)) {
@@ -79,50 +88,69 @@ private struct ActivityRecordDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 14) {
                 #if os(watchOS)
                 Text(record.title).font(.headline)
                 #endif
-                ActivityRecordRow(record: record)
-                Text("来自 \(record.source == .appleWatch ? "Apple Watch" : "iPhone")")
-                    .font(.caption).foregroundStyle(.secondary)
-                if let metrics = record.workoutMetrics {
-                    if let heartRate = metrics.averageHeartRate { Text("平均心率 \(Int(heartRate.rounded())) bpm").monospacedDigit() }
-                    if let kcal = metrics.activeEnergyKcal { Text("活动能量 \(Int(kcal.rounded())) kcal").monospacedDigit() }
-                    if metrics.healthWorkoutID != nil {
-                        Label("运动已保存到 Apple 健康", systemImage: "checkmark.circle").font(.caption)
+                VStack(alignment: .leading, spacing: 8) {
+                    ActivityRecordRow(record: record)
+                    Text("来自 \(record.source == .appleWatch ? "Apple Watch" : "iPhone")")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if let metrics = record.workoutMetrics {
+                        if let heartRate = metrics.averageHeartRate { Text("平均心率 \(Int(heartRate.rounded())) bpm").monospacedDigit() }
+                        if let kcal = metrics.activeEnergyKcal { Text("活动能量 \(Int(kcal.rounded())) kcal").monospacedDigit() }
+                        if metrics.healthWorkoutID != nil {
+                            Label("运动已保存到 Apple 健康", systemImage: "checkmark.circle").font(.caption)
+                        }
                     }
                 }
-                Divider()
-                Text("与真实压力采样一起回看").font(.headline)
+                .appCard()
+
                 let before = EnergyPressureSample.nearest(to: record.startedAt, in: samples)
                 let after = EnergyPressureSample.nearest(to: record.completedAt, in: samples)
-                if let before {
-                    sample(before, title: record.kind == .checkIn ? "记录前最近采样" : "活动开始前最近采样")
-                } else {
-                    Text("开始前 2 小时内没有压力采样。").font(.caption).foregroundStyle(.secondary)
-                }
-                if let after, after.date > (before?.date ?? .distantPast) {
-                    sample(after, title: "结束前最近采样")
-                } else if record.kind != .checkIn {
-                    Text("活动期间没有新的压力采样。").font(.caption).foregroundStyle(.secondary)
-                }
-                Text("只关联此前 2 小时内的压力采样。")
-                    .font(.caption).foregroundStyle(.secondary)
-                if let sampledAt = (after ?? before)?.date {
-                    Divider()
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("采集时间").font(.caption.weight(.semibold))
-                        Text(AppDateTime.timestamp(sampledAt)).font(.caption2).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("与真实压力采样一起回看").font(.headline)
+                    if let before {
+                        sample(before, title: record.kind == .checkIn ? "记录前最近采样" : "活动开始前最近采样")
+                    } else {
+                        Text("开始前 2 小时内没有压力采样。").font(.caption).foregroundStyle(.secondary)
                     }
+                    if let after, after.date > (before?.date ?? .distantPast) {
+                        sample(after, title: "结束前最近采样")
+                    } else if record.kind != .checkIn {
+                        Text("活动期间没有新的压力采样。").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Text("只关联此前 2 小时内的压力采样。")
+                        .font(.caption2).foregroundStyle(.secondary)
                 }
-            }.frame(maxWidth: .infinity, alignment: .leading).padding()
+                .appCard()
+
+                if let sampledAt = (after ?? before)?.date {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label("采集时间", systemImage: "clock").font(.headline)
+                        Text(AppDateTime.timestamp(sampledAt)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                    .appCard()
+                }
+            }
+            .padding(.horizontal, activityDetailHorizontalPadding)
+            .padding(.top, 10)
+            .padding(.bottom, 24)
         }
         #if os(watchOS)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea(.container, edges: .bottom)
         #else
+        .background(Color(.systemGroupedBackground).ignoresSafeArea())
         .navigationTitle(record.title)
+        #endif
+    }
+
+    private var activityDetailHorizontalPadding: CGFloat {
+        #if os(watchOS)
+        6
+        #else
+        16
         #endif
     }
 

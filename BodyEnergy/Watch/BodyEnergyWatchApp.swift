@@ -20,6 +20,14 @@ final class BodyEnergyWatchDelegate: NSObject, WKApplicationDelegate {
             Task { await manager.activities.workoutController.recoverActiveSession() }
         }
         WidgetCenter.shared.reloadAllTimelines()
+        scheduleHealthRefresh()
+    }
+
+    // watchOS treats the date as a request and may run the refresh later.
+    func scheduleHealthRefresh() {
+        WKApplication.shared().scheduleBackgroundRefresh(
+            withPreferredDate: .now.addingTimeInterval(15 * 60),
+            userInfo: "health" as NSString) { _ in }
     }
 
     func handleActiveWorkoutRecovery() {
@@ -35,6 +43,10 @@ struct BodyEnergyWatchApp: App {
         WindowGroup {
             WatchContentView()
                 .environmentObject(appDelegate.viewModel)
+        }
+        .backgroundTask(.appRefresh("health")) {
+            await appDelegate.scheduleHealthRefresh()
+            await appDelegate.manager.refreshInBackground()
         }
         .backgroundTask(.watchConnectivity) {
             await appDelegate.manager.receiveBackgroundUpdates()

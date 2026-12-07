@@ -43,9 +43,7 @@ struct NightlyVitalsView: View {
                 }.font(.caption)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .appCard()
     }
 
     @ViewBuilder

@@ -312,3 +312,31 @@ private struct CapybaraRig: View {
         arm.draw(image, in: Self.portrait)
     }
 }
+
+extension View {
+    func appCard(padding: CGFloat? = nil, cornerRadius: CGFloat? = nil) -> some View {
+        #if os(watchOS)
+        let defaultPadding: CGFloat = 10
+        let defaultRadius: CGFloat = 16
+        let fill = Color.white.opacity(0.09)
+        let stroke = Color.white.opacity(0.08)
+        #else
+        let defaultPadding: CGFloat = 16
+        let defaultRadius: CGFloat = 20
+        let fill = Color(.secondarySystemGroupedBackground)
+        let stroke = Color.primary.opacity(0.06)
+        #endif
+        let resolvedRadius = cornerRadius ?? defaultRadius
+        return self
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(padding ?? defaultPadding)
+            .background(
+                RoundedRectangle(cornerRadius: resolvedRadius, style: .continuous)
+                    .fill(fill)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: resolvedRadius, style: .continuous)
+                            .strokeBorder(stroke, lineWidth: 1)
+                    )
+            )
+    }
+}

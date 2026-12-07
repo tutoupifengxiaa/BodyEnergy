@@ -223,29 +223,33 @@ struct WatchContentView: View {
 
     private var stressPage: some View {
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(spacing: 12) {
+            VStack(spacing: 10) {
                 pageTitle(viewModel.isPressureStale ? "上次压力变化" : "压力状态")
 
                 VStack(spacing: 5) {
                     StressFace(score: viewModel.metrics.stressScore,
                                isAnimated: selectedPage == 1 && !viewModel.isPressureStale)
-                        .frame(width: 80, height: 80)
+                        .frame(width: 76, height: 76)
                         .accessibilityHidden(true)
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text("\(viewModel.metrics.stressScore)")
-                            .font(.system(size: 26, weight: .semibold, design: .rounded))
+                            .font(.system(size: min(watchStressScoreSize, 30), weight: .semibold, design: .rounded))
                             .monospacedDigit()
                         Text(stressMood.title)
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(stressMood.color)
                     }
                     Text("压力 / 100")
-                        .font(.system(size: 10))
+                        .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-                .background(stressMood.color.opacity(0.08), in: RoundedRectangle(cornerRadius: 24))
+                .padding(.vertical, 10)
+                .background(stressMood.color.opacity(0.10), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(stressMood.color.opacity(0.22), lineWidth: 1)
+                )
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("压力估算 \(viewModel.metrics.stressScore) 分，\(stressMood.title)")
 
@@ -254,7 +258,7 @@ struct WatchContentView: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(mint)
 
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     statPill(title: viewModel.pressureHRVTitle, value: viewModel.pressureHRVValue == "—" ? "—" : "\(viewModel.pressureHRVValue) ms")
                     statPill(title: "静息心率", value: viewModel.metrics.health?.missingMetrics.contains(.restingHeartRate) == true ? "—" : "\(Int(viewModel.metrics.restingHeartRateBPM.rounded())) bpm")
                 }
@@ -263,60 +267,74 @@ struct WatchContentView: View {
                 stressTrendCard
                 syncFooter(sampledAt: viewModel.pressure?.updatedAt)
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 6)
             .padding(.bottom, 24)
         }
     }
 
     private var emptyScoreCard: some View {
-        VStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             Text("暂无可用评分").font(.headline)
             Text(viewModel.statusMessage ?? "评分所需数据尚不完整，请等待新的健康记录。")
                 .font(.caption2).foregroundStyle(.secondary)
             Button("刷新", action: viewModel.refresh)
                 .disabled(viewModel.isRefreshingHealth)
         }
-        .padding(12)
+        .appCard()
     }
 
     private var emptyPressureCard: some View {
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(spacing: 12) {
-                Text(viewModel.pressureDataStatus.title).font(.headline)
-                Text(viewModel.pressureDataStatus.detail)
-                    .font(.caption2).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button("查看说明") { selectedMetric = .pressure }
-                    .font(.caption2)
-                Button("刷新", action: viewModel.refresh)
-                    .disabled(viewModel.isRefreshingHealth)
+            VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(viewModel.pressureDataStatus.title).font(.headline)
+                    Text(viewModel.pressureDataStatus.detail)
+                        .font(.caption2).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("查看说明") { selectedMetric = .pressure }
+                        .font(.caption2)
+                        .foregroundStyle(mint)
+                        .buttonStyle(.plain)
+                    Button("刷新", action: viewModel.refresh)
+                        .disabled(viewModel.isRefreshingHealth)
+                }
+                .appCard()
                 pressureActions
                 syncFooter(sampledAt: viewModel.pressure?.updatedAt)
             }
-            .padding(12)
+            .padding(.horizontal, 6)
+            .padding(.bottom, 24)
         }
     }
 
     private var stressTrendCard: some View {
         let days = HistoryDay.recentWeek(viewModel.pressureHistory)
         let point = days.first { $0.date == selectedHistoryDate } ?? days.last { $0.metrics != nil } ?? days[6]
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 8) {
             Text("近 7 天压力").font(.caption.weight(.semibold))
-            Text(point.metrics?.stressScore.map { "\($0) 分" } ?? "暂无记录").font(.headline)
+            Text(point.metrics?.stressScore.map { "\($0) 分" } ?? "暂无记录").font(.headline).monospacedDigit()
             Text(AppDateTime.day(point.date)).font(.caption2).foregroundStyle(.secondary)
             HStack(alignment: .bottom, spacing: 5) {
                 ForEach(days) { day in
                     Button { selectedHistoryDate = day.date } label: {
                         VStack(spacing: 5) {
                             if let score = day.metrics?.stressScore {
-                                RoundedRectangle(cornerRadius: 4)
-                                    .fill(day.date == point.date ? mint : mint.opacity(0.25))
-                                    .frame(height: max(4, CGFloat(score) * 0.6))
-                                    .frame(height: 60, alignment: .bottom)
+                                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                    .fill(day.date == point.date ? mint : mint.opacity(0.30))
+                                    .frame(height: max(4, CGFloat(score) * 0.56))
+                                    .frame(height: 56, alignment: .bottom)
                             } else {
-                                Text("—").foregroundStyle(.tertiary).frame(height: 60, alignment: .bottom)
+                                Capsule()
+                                    .fill(Color.secondary.opacity(0.25))
+                                    .frame(width: 8, height: 2)
+                                    .frame(height: 56, alignment: .bottom)
                             }
-                            Text("\(Calendar.current.component(.day, from: day.date))").font(.system(size: 8))
+                            Text("\(Calendar.current.component(.day, from: day.date))")
+                                .font(.caption2)
+                                .monospacedDigit()
+                                .foregroundStyle(day.date == point.date ? mint : .secondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -324,8 +342,7 @@ struct WatchContentView: View {
                 }
             }
         }
-        .padding(12)
-        .background(cardColor, in: RoundedRectangle(cornerRadius: 20))
+        .appCard()
     }
 
     private var hourlyStressCard: some View {
@@ -404,8 +421,8 @@ struct WatchContentView: View {
                 }
                 .buttonStyle(.bordered)
                 LazyVGrid(
-                    columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2),
-                    spacing: 7
+                    columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2),
+                    spacing: 6
                 ) {
                     ForEach(viewModel.metricCards) { card in
                         metricTile(card)
@@ -413,20 +430,20 @@ struct WatchContentView: View {
                 }
                 syncFooter(sampledAt: viewModel.metrics.health?.measuredAt)
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 6)
             .padding(.bottom, 24)
         }
     }
 
     private var workoutPage: some View {
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 10) {
                 pageTitle("训练安排")
                 if !viewModel.hasCurrentRecommendation {
                     Text("通用建议 · 健康数据待补充")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 8) {
                     Image(systemName: "figure.run")
                         .font(.title3).foregroundStyle(mint)
                     Text(viewModel.recommendationTitle)
@@ -436,11 +453,9 @@ struct WatchContentView: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
-                .background(cardColor, in: RoundedRectangle(cornerRadius: 20))
+                .appCard()
 
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     statPill(title: "时长", value: viewModel.recommendationDurationText)
                     statPill(title: "强度", value: viewModel.recommendationIntensityText)
                 }
@@ -458,32 +473,29 @@ struct WatchContentView: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
-                    .background(cardColor, in: RoundedRectangle(cornerRadius: 20))
+                    .appCard()
 
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 10) {
                     ForEach(Array(viewModel.displayedWorkoutRecommendation.steps.enumerated()), id: \.offset) { index, step in
                         HStack(alignment: .top, spacing: 8) {
                             Text("\(index + 1)")
                                 .font(.caption2.weight(.semibold))
                                 .foregroundStyle(mint)
                                 .frame(width: 20, height: 20)
-                                .background(mint.opacity(0.12), in: Circle())
+                                .background(mint.opacity(0.14), in: Circle())
                             Text(step)
                                 .font(.caption2)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
-                .padding(12)
-                .background(cardColor, in: RoundedRectangle(cornerRadius: 20))
+                .appCard()
 
                 Text(viewModel.displayedWorkoutRecommendation.cautionText)
                     .font(.caption2).foregroundStyle(.secondary)
                 syncFooter(sampledAt: viewModel.metrics.health?.measuredAt)
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 6)
             .padding(.bottom, 24)
         }
     }
@@ -501,7 +513,7 @@ struct WatchContentView: View {
     }
 
     private func syncFooter(sampledAt: Date?) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             Text("采集时间").font(.caption2.weight(.semibold))
             if let sampledAt {
                 Text(AppDateTime.timestamp(sampledAt)).monospacedDigit()
@@ -510,7 +522,7 @@ struct WatchContentView: View {
             else if let note = viewModel.localRefreshNote { Text(note) }
             Text(viewModel.phoneSyncNote ?? viewModel.connectionNote)
         }
-        .font(.system(size: 10))
+        .font(.caption2)
         .foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -544,12 +556,10 @@ struct WatchContentView: View {
 
     private func statPill(title: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.system(size: 10)).foregroundStyle(.secondary)
-            Text(value).font(.caption2.weight(.semibold))
+            Text(title).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            Text(value).font(.caption2.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
-        .background(cardColor, in: RoundedRectangle(cornerRadius: 16))
+        .appCard(padding: 8, cornerRadius: 14)
     }
 
     private func metricTile(_ card: WatchMetricCard) -> some View {
@@ -557,31 +567,30 @@ struct WatchContentView: View {
             "currentHeartRate": .heartRate, "activity": .activeEnergy, "stress": .pressure][card.id] ?? .recovery
         let explanation = viewModel.explanation(for: metric)
         return Button { selectedMetric = metric } label: {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Image(systemName: card.symbol)
                         .font(.caption).foregroundStyle(mint)
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 8)).foregroundStyle(.secondary)
+                        .font(.caption2).foregroundStyle(.secondary)
                 }
-                Text(explanation.title).font(.system(size: 10)).foregroundStyle(.secondary)
+                Text(explanation.title).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
                     Text(explanation.value)
                         .font(.system(.title3, design: .rounded, weight: .semibold))
                         .monospacedDigit()
-                    Text(explanation.unit).font(.system(size: 9)).foregroundStyle(.secondary)
+                    Text(explanation.unit).font(.caption2).foregroundStyle(.secondary).minimumScaleFactor(0.75)
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 Text(explanation.statusTitle)
-                    .font(.system(size: 9)).foregroundStyle(.secondary)
+                    .font(.caption2).foregroundStyle(.secondary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(10)
-            .background(cardColor, in: RoundedRectangle(cornerRadius: 18))
-            .contentShape(RoundedRectangle(cornerRadius: 18))
+            .appCard(padding: 8)
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)

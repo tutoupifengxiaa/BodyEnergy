@@ -282,6 +282,12 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
 
     func clearNotificationDestination() { notificationDestination = nil }
 
+    func refreshInBackground() async {
+        refreshLocalHealthData(allowAuthorization: false)
+        await localRefreshTask?.value
+        await stressAlerts.finishPendingAlerts()
+    }
+
     func receiveBackgroundUpdates() async {
         guard let session else { return }
         if session.activationState != .activated { session.activate() }

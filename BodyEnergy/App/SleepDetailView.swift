@@ -91,8 +91,16 @@ struct SleepDetailView: View {
     private func periodCard(_ details: SleepDetails) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("睡眠区间").font(.headline)
-            Text("开始 \(AppDateTime.timestamp(details.startedAt))")
-            Text("结束 \(AppDateTime.timestamp(details.endedAt))")
+            HStack {
+                Text("开始").foregroundStyle(.secondary)
+                Spacer()
+                Text(AppDateTime.timestamp(details.startedAt)).monospacedDigit()
+            }
+            HStack {
+                Text("结束").foregroundStyle(.secondary)
+                Spacer()
+                Text(AppDateTime.timestamp(details.endedAt)).monospacedDigit()
+            }
             Text("来源：\(details.sourceTitle)")
                 .font(.caption).foregroundStyle(.secondary)
         }
@@ -105,8 +113,17 @@ struct SleepDetailView: View {
             Text("下次睡眠计划").font(.headline)
             Text("建议睡眠约 \(String(format: "%.1f", plan.neededHours)) 小时")
                 .font(.title3.weight(.semibold))
-            Text("建议入睡 \(AppDateTime.timestamp(plan.suggestedBedtime))")
-            Text("参考醒来 \(AppDateTime.timestamp(plan.suggestedWakeTime))")
+                .monospacedDigit()
+            HStack {
+                Text("建议入睡").foregroundStyle(.secondary)
+                Spacer()
+                Text(AppDateTime.timestamp(plan.suggestedBedtime)).monospacedDigit()
+            }
+            HStack {
+                Text("参考醒来").foregroundStyle(.secondary)
+                Spacer()
+                Text(AppDateTime.timestamp(plan.suggestedWakeTime)).monospacedDigit()
+            }
             Text("基础 \(String(format: "%.1f", plan.baselineHours)) 小时 ＋ 欠睡调整 \(String(format: "%.1f", plan.debtHours)) ＋ 活动调整 \(String(format: "%.1f", plan.loadHours)) − 小睡 \(String(format: "%.1f", plan.napHours))")
                 .font(.caption).foregroundStyle(.secondary)
             Text(plan.isLearning ? "睡眠记录还不够，暂按 7–9 小时的基础目标安排，可自行调整。" : "参考你的睡眠目标、近期作息和活动记录，可按自己的安排调整。")
@@ -234,16 +251,6 @@ struct SleepDetailView: View {
 
 private extension View {
     func sleepCard() -> some View {
-        self
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
-            .background(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(Color(.secondarySystemGroupedBackground))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
-                    )
-            )
+        appCard()
     }
 }

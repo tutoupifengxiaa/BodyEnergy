@@ -7,11 +7,11 @@ struct WatchMetricDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 10) {
                     Text(explanation.title).font(.headline)
-                        .padding(.top, 8)
-                        .padding(.bottom, 4)
-                    VStack(alignment: .leading, spacing: 5) {
+                        .padding(.top, 6)
+                        .padding(.horizontal, 4)
+                    VStack(alignment: .leading, spacing: 6) {
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text(explanation.value)
                                 .font(.system(.title2, design: .rounded, weight: .semibold))
@@ -27,6 +27,7 @@ struct WatchMetricDetailView: View {
                                 .font(.caption2)
                         }
                     }
+                    .appCard()
 
                     detailSection("这个指标是什么", text: explanation.explanation)
                     detailSection("怎样影响身体状态", text: explanation.influence)
@@ -35,24 +36,24 @@ struct WatchMetricDetailView: View {
                         sleepStages(sleepDetails)
                     }
 
-                    if let sourceTitle = explanation.sourceTitle {
-                        Text(sourceTitle)
-                            .font(.caption2).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
                     VStack(alignment: .leading, spacing: 5) {
+                        if let sourceTitle = explanation.sourceTitle {
+                            Text(sourceTitle)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         Text("采集时间").font(.caption.weight(.semibold))
                         if let sampledAt = explanation.sampledAt {
-                            Text(AppDateTime.timestamp(sampledAt))
+                            Text(AppDateTime.timestamp(sampledAt)).monospacedDigit()
                         } else {
                             Text("尚无该指标的采集时间。")
                         }
                     }
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+                    .appCard()
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 6)
                 .padding(.bottom, 16)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -91,6 +92,7 @@ struct WatchMetricDetailView: View {
                 .font(.caption2).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .appCard()
     }
 
     private func stageColor(_ stage: SleepStage) -> Color {
@@ -98,7 +100,7 @@ struct WatchMetricDetailView: View {
         case .awake: return .orange
         case .core: return .blue
         case .deep: return .indigo
-        case .rem: return .cyan
+        case .rem: return .teal
         case .unspecified: return .gray
         }
     }
@@ -110,5 +112,6 @@ struct WatchMetricDetailView: View {
                 .font(.caption2).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .appCard()
     }
 }
