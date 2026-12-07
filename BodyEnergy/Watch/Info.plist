@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+  <key>BodyEnergyAppGroup</key>
+  <string>$(BODYENERGY_APP_GROUP)</string>
   <key>NSHealthShareUsageDescription</key>
   <string>读取手表健康数据，用于在手机未打开时估计压力、身体电量和运动建议，并读取夜间呼吸频率及睡眠腕温供你查看个人趋势。</string>
   <key>NSHealthUpdateUsageDescription</key>
@@ -36,6 +38,6 @@
     </dict>
   </array>
   <key>WKCompanionAppBundleIdentifier</key>
-  <string>com.tutoupifengxiaa.BodyEnergy</string>
+  <string>$(BODYENERGY_BUNDLE_ID)</string>
 </dict>
 </plist>

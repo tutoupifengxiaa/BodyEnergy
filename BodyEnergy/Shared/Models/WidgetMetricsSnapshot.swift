@@ -1,7 +1,7 @@
 import Foundation
 
 enum SharedContainer {
-    static let appGroupID = "group.com.tutoupifengxiaa.BodyEnergy"
+    static let appGroupID = Bundle.main.object(forInfoDictionaryKey: "BodyEnergyAppGroup") as? String
 }
 
 enum HRVMetric: String, Codable, Equatable, Sendable {

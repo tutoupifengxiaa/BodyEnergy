@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AppSettingsView: View {
     @ObservedObject var store: PreferencesStore
+    @State private var showsPrivacy = false
     @Environment(\.dismiss) private var dismiss
     #if os(watchOS)
     @State private var showsCards = false
@@ -120,6 +121,23 @@ struct AppSettingsView: View {
                     }
                     Text("压力状态、恢复与睡前提醒共用此时段。")
                         .font(.caption).foregroundStyle(.secondary)
+                }
+                Section("隐私") {
+                    Button("隐私政策") { showsPrivacy = true }
+                        .sheet(isPresented: $showsPrivacy) {
+                            NavigationStack {
+                                ScrollView {
+                                    VStack(alignment: .leading, spacing: 12) {
+                                        Text("INTENT COMPUTING PTE. LTD. 提供 BodyEnergy。你可以逐项选择允许读取的 Apple 健康数据，包括心率、心率变异性、活动、睡眠、正念、呼吸频率、腕温、心肺适能及用于年龄参考的出生日期和生理性别。")
+                                        Text("数据保存在设备上，在手机、手表和小组件之间同步。手表上记录的运动经授权后会写入 Apple 健康。")
+                                        Text("开发者不通过 App 收集上述数据，也不将健康数据用于广告或跟踪。你可以在系统的健康权限设置中撤回授权，在健康 App 中管理已写入的运动，或删除手机和手表上的 App 以移除各自的本地记录。")
+                                    }
+                                    .padding()
+                                }
+                                .navigationTitle("隐私政策")
+                                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("完成") { showsPrivacy = false } } }
+                            }
+                        }
                 }
                 Section("身体年龄参考") {
                     Text("在趋势页查看心肺适能年龄。需要 VO₂ max、出生日期和生理性别。").font(.caption).foregroundStyle(.secondary)

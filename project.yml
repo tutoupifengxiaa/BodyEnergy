@@ -9,6 +9,14 @@ settings:
     SWIFT_VERSION: 5.0
     CURRENT_PROJECT_VERSION: 6
     MARKETING_VERSION: 1.0.0
+    BODYENERGY_APP_GROUP: group.$(BODYENERGY_BUNDLE_ID)
+  configs:
+    Debug:
+      BODYENERGY_BUNDLE_ID: com.tutoupifengxiaa.BodyEnergy
+      BODYENERGY_TEAM: H5979HA8JT
+    Release:
+      BODYENERGY_BUNDLE_ID: com.intent-computing.BodyEnergy
+      BODYENERGY_TEAM: GVWXG6NYL9
 
 schemes:
   Run iOS + Watch:
@@ -33,6 +41,7 @@ targets:
       - path: BodyEnergy/App
         excludes:
           - Info.plist
+      - path: BodyEnergy/Shared/PrivacyInfo.xcprivacy
       - path: BodyEnergy/Health
       - path: BodyEnergy/Energy
       - path: BodyEnergy/Shared/Models
@@ -43,8 +52,8 @@ targets:
       - path: BodyEnergy/Shared/Sync
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.tutoupifengxiaa.BodyEnergy
-        DEVELOPMENT_TEAM: H5979HA8JT
+        PRODUCT_BUNDLE_IDENTIFIER: $(BODYENERGY_BUNDLE_ID)
+        DEVELOPMENT_TEAM: $(BODYENERGY_TEAM)
         CODE_SIGN_STYLE: Automatic
         PRODUCT_NAME: BodyEnergy
         GENERATE_INFOPLIST_FILE: YES
@@ -86,14 +95,15 @@ targets:
       - path: BodyEnergy/Shared/Activities
       - path: BodyEnergy/Shared/Features
       - path: BodyEnergy/Shared/Views
+      - path: BodyEnergy/Shared/PrivacyInfo.xcprivacy
       - path: BodyEnergy/Health
       - path: BodyEnergy/Energy
       - path: BodyEnergy/Shared/ViewModels
       - path: BodyEnergy/Shared/Sync
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.tutoupifengxiaa.BodyEnergy.watchkitapp
-        DEVELOPMENT_TEAM: H5979HA8JT
+        PRODUCT_BUNDLE_IDENTIFIER: $(BODYENERGY_BUNDLE_ID).watchkitapp
+        DEVELOPMENT_TEAM: $(BODYENERGY_TEAM)
         CODE_SIGN_STYLE: Automatic
         PRODUCT_NAME: BodyEnergyWatch
         GENERATE_INFOPLIST_FILE: NO
@@ -114,8 +124,8 @@ targets:
       - path: BodyEnergy/Shared/Views
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.tutoupifengxiaa.BodyEnergy.watchkitapp.widget
-        DEVELOPMENT_TEAM: H5979HA8JT
+        PRODUCT_BUNDLE_IDENTIFIER: $(BODYENERGY_BUNDLE_ID).watchkitapp.widget
+        DEVELOPMENT_TEAM: $(BODYENERGY_TEAM)
         CODE_SIGN_STYLE: Automatic
         PRODUCT_NAME: BodyEnergyWidget
         GENERATE_INFOPLIST_FILE: NO
@@ -137,8 +147,8 @@ targets:
       - path: BodyEnergy/Shared/Views
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.tutoupifengxiaa.BodyEnergy.widget
-        DEVELOPMENT_TEAM: H5979HA8JT
+        PRODUCT_BUNDLE_IDENTIFIER: $(BODYENERGY_BUNDLE_ID).widget
+        DEVELOPMENT_TEAM: $(BODYENERGY_TEAM)
         CODE_SIGN_STYLE: Automatic
         PRODUCT_NAME: BodyEnergyIOSWidget
         GENERATE_INFOPLIST_FILE: NO
