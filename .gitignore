@@ -2,6 +2,3 @@
 .serena/
 BodyEnergy.xcodeproj/
 build/
-
-# Support site is a separate repository
-sites/
