@@ -169,7 +169,7 @@ struct InsightsView: View {
                 Text("\(points.count) 次记录 · 空白时段没有数据")
                     .font(.caption2).foregroundStyle(.secondary)
                 if Set(points.map { $0.assessment?.algorithmVersion ?? 0 }).count > 1 {
-                    Text("这些记录使用过不同的估算规则，分数变化可能包含规则调整的影响。")
+                    Text("这些记录用过不同的计算规则，分数变化可能受规则调整影响。")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
             }
@@ -182,7 +182,7 @@ struct InsightsView: View {
             Text("日常精力与运动恢复").font(.headline)
             Text("电量提供日常恢复与消耗的线索；运动安排还要结合晨间恢复、近期训练负荷和运动后的用力感受。困倦与肌肉恢复可能不同步。")
                 .font(.caption).foregroundStyle(.secondary)
-            Text("这是参考估算，0–100 分不代表体内剩余能量的百分比。具体权重和充放电速率仍需用实际感受与表现验证。")
+            Text("0–100 分是综合估算，仅供参考，请结合自己的感受。")
                 .font(.caption2).foregroundStyle(.secondary)
             if appStore.health.scoringVersion == BodyBatteryScorer.algorithmVersion,
                let morning = appStore.health.morningRecovery,
@@ -248,7 +248,7 @@ struct InsightsView: View {
                 Divider()
                 Text("今日建议负荷 \(target.lowerScore)–\(target.upperScore) / 100")
                     .font(.subheadline)
-                Text(target.remainingWeightedMinutes.map { $0 < 10 ? "今天的运动量已达到建议范围，可以休息了" : "剩余运动量约相当于 \(Int($0 / 3)) 分钟中等强度活动" } ?? "心率记录不足，暂时无法估算剩余运动量")
+                Text(target.remainingWeightedMinutes.map { $0 < 10 ? "今天的运动量已达到建议范围，可以休息了" : "剩余运动量约相当于 \(Int($0 / 3)) 分钟中等强度活动" } ?? "心率记录不足，暂无剩余运动量")
                     .font(.caption).foregroundStyle(.secondary)
                 Text(target.reason).font(.caption2).foregroundStyle(.secondary)
                 if let history = appStore.health.trainingHistory {
@@ -260,7 +260,7 @@ struct InsightsView: View {
                 Divider()
                 Text(calibration.recordedDays < 7 ? "活动记录还不够，暂按默认值估算消耗" : "活动消耗估算已参考你 \(calibration.recordedDays) 天的记录")
                     .font(.caption).foregroundStyle(.secondary)
-                Text("会按你平时的活动量小幅调整，幅度不超过默认值的 20%。感受记录不会直接改变分数。")
+                Text("会按你平时的活动量小幅调整，最多 20%。")
                     .font(.caption2).foregroundStyle(.secondary)
             }
         }
@@ -289,7 +289,7 @@ struct InsightsView: View {
                 .font(.subheadline)
             feedbackRow("紧绷时的压力", group: feedback.tense)
             feedbackRow("放松时的压力", group: feedback.relaxed)
-            Text("看看你记录这些感受时，评分通常是多少。平均分不是准确率，也不会改变后续评分。")
+            Text("记录感受时的平均评分。")
                 .font(.caption2).foregroundStyle(.secondary)
             Button {
                 showsFeedbackEvidence.toggle()
@@ -544,7 +544,7 @@ struct InsightsView: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
-            Text("可以一起回看感受和压力记录，没有对应数据时留空。")
+            Text("没有对应压力记录时留空。")
                 .font(.caption2).foregroundStyle(.secondary)
         }
         .insightsCard()
@@ -554,9 +554,9 @@ struct InsightsView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("这些数值表示什么").font(.headline)
             Text("电量：用 0–100 分概括身体状态，会随睡眠、活动、清醒时间和压力记录变化。")
-            Text("恢复：根据本次睡眠、睡眠中的 SDNN 和心率估算，白天的新读数不会改变这次恢复分。")
-            Text("压力：根据身体数据与平时水平的差异估算，不一定和你的感受一致。SDNN 与 RMSSD 分开比较。")
-            Text("图表只显示有记录的时段和日期，空白表示没有数据。")
+            Text("恢复：由本次睡眠、睡眠中的 SDNN 和心率得出，白天不再变化。")
+            Text("压力：对比 HRV 与你的平时水平，SDNN 与 RMSSD 分开比较。")
+            Text("空白表示没有数据。")
         }
         .font(.caption)
         .fixedSize(horizontal: false, vertical: true)

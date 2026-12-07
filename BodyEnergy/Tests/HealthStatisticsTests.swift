@@ -14,6 +14,73 @@ final class HealthStatisticsTests: XCTestCase {
                      end: Date(timeIntervalSince1970: endHour * 3600))
     }
 
+    private func pressure(at date: Date, heartRate: Double? = nil, sleeping: Bool = false) -> PressureMeasurement {
+        PressureMeasurement(hrvMS: 50, baseline: HRVBaseline(medianMS: 50, logSpread: 0.2, dayCount: 10),
+                            sampledAt: date, heartRateBPM: heartRate, restingHeartRateBPM: nil,
+                            restingHeartRateBaselineBPM: nil, isSleeping: sleeping)
+    }
+
+    func testHourlyStressEstimatesHoursWithoutHRVFromHeartRate() {
+        let current = calendar.dateInterval(of: .hour, for: now)!.start
+        let anchorHour = current.addingTimeInterval(-4 * 3600)
+        let anchor = pressure(at: anchorHour.addingTimeInterval(600))
+        let base = StressAnalyzer().evaluate(measurement: anchor).score
+        let hearts = [
+            HealthManager.HourlyHeartRate(date: anchorHour.addingTimeInterval(300), bpm: 60, isSleeping: false),
+            HealthManager.HourlyHeartRate(date: anchorHour.addingTimeInterval(3600 + 300), bpm: 60, isSleeping: false),
+            HealthManager.HourlyHeartRate(date: anchorHour.addingTimeInterval(7200 + 300), bpm: 75, isSleeping: false),
+            HealthManager.HourlyHeartRate(date: anchorHour.addingTimeInterval(10800 + 60), bpm: 50, isSleeping: false),
+        ]
+        let hours = HealthManager.hourlyStress(from: [anchor], heartRates: hearts, now: now, calendar: calendar)
+        XCTAssertEqual(hours.map(\.hour), (0...3).map { anchorHour.addingTimeInterval(Double($0) * 3600) })
+        XCTAssertNil(hours[0].heartRateEstimated)
+        XCTAssertEqual(hours[1].score, base)
+        XCTAssertGreaterThan(hours[2].score, base)
+        XCTAssertLessThan(hours[3].score, base)
+        XCTAssertTrue(hours[1...].allSatisfy { $0.heartRateEstimated == true })
+    }
+
+    func testHourlyStressDoesNotCompareSleepingHeartRateWithAwakeReading() {
+        let current = calendar.dateInterval(of: .hour, for: now)!.start
+        let anchorHour = current.addingTimeInterval(-2 * 3600)
+        let anchor = pressure(at: anchorHour.addingTimeInterval(600), heartRate: 70)
+        let hearts = [HealthManager.HourlyHeartRate(date: anchorHour.addingTimeInterval(3600 + 300), bpm: 50, isSleeping: true)]
+        let hours = HealthManager.hourlyStress(from: [anchor], heartRates: hearts, now: now, calendar: calendar)
+        XCTAssertEqual(hours.count, 1)
+    }
+
+    func testHRVCalibrationBlendsDefaultReferenceDuringFirstWeek() {
+        func history(days: Int, value: Double) -> [(date: Date, value: Double, isSleeping: Bool)] {
+            (1...max(1, days)).prefix(days).map { (now.addingTimeInterval(-Double($0) * 86_400), value, false) }
+        }
+        let fallback = EnergyConfig.default.baselines.targetHRV
+        let empty = HealthManager.personalHRVCalibration(from: [], asOf: now, isSleeping: false, calendar: calendar)
+        XCTAssertEqual(empty?.medianMS ?? 0, fallback, accuracy: 0.001)
+        XCTAssertEqual(empty?.dayCount, 0)
+        XCTAssertEqual(empty?.isProvisional, true)
+        let partial = HealthManager.personalHRVCalibration(from: history(days: 3, value: 30), asOf: now,
+                                                           isSleeping: false, calendar: calendar)!
+        XCTAssertLessThan(partial.medianMS, fallback)
+        XCTAssertGreaterThan(partial.medianMS, 30)
+        let full = HealthManager.personalHRVCalibration(from: history(days: 7, value: 30), asOf: now,
+                                                        isSleeping: false, calendar: calendar)!
+        XCTAssertEqual(full.medianMS, 30, accuracy: 0.001)
+        XCTAssertFalse(full.isProvisional)
+        XCTAssertNil(HealthManager.personalHRVCalibration(from: history(days: 3, value: 30), asOf: now,
+                                                          isSleeping: false, calendar: calendar, metric: .rmssd))
+    }
+
+    func testHourlyStressRepeatsLastReadingDuringSleep() {
+        let current = calendar.dateInterval(of: .hour, for: now)!.start
+        let anchorHour = current.addingTimeInterval(-3 * 3600)
+        let anchor = pressure(at: anchorHour.addingTimeInterval(600), sleeping: true)
+        let hearts = [HealthManager.HourlyHeartRate(date: anchorHour.addingTimeInterval(3600 + 300), bpm: 75, isSleeping: true)]
+        let hours = HealthManager.hourlyStress(from: [anchor], heartRates: hearts, now: now, calendar: calendar)
+        XCTAssertEqual(hours.count, 2)
+        XCTAssertEqual(hours[1].score, StressAnalyzer().evaluate(measurement: anchor).score)
+        XCTAssertEqual(hours[1].heartRateEstimated, true)
+    }
+
     func testMedian() {
         XCTAssertNil(HealthManager.median([]))
         XCTAssertEqual(HealthManager.median([3, 1, 2]), 2)

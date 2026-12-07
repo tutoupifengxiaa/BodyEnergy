@@ -13,7 +13,7 @@ struct NightlyVitalsView: View {
                 metric("呼吸频率", summary: vitals.respiratoryRate, unit: "次/分")
                 Divider()
                 metric("睡眠腕温", summary: vitals.wristTemperature, unit: "°C")
-                Text("呼吸频率取本次睡眠记录的中位数。腕温是手腕皮肤温度，不是核心体温。")
+                Text("呼吸频率为本次睡眠的中位数，腕温是手腕皮肤温度。")
                     .font(.caption2).foregroundStyle(.secondary)
             } else {
                 Text("等待睡眠和夜间数据更新")
@@ -66,7 +66,7 @@ struct NightlyVitalsView: View {
                     Text("还在了解你的平时水平：已记录 \(summary.baselineNightCount) / 7 天")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                Text("本次有 \(summary.sampleCount) 条记录，不代表整夜都有测量。")
+                Text("本次共 \(summary.sampleCount) 条记录。")
                     .font(.caption2).foregroundStyle(.secondary)
             } else {
                 Text("本次睡眠暂无可用数据")

@@ -96,7 +96,7 @@ struct AppSettingsView: View {
                     Text("在手表中允许通知后，压力状态提醒会自动生效。")
                         .font(.caption).foregroundStyle(.secondary)
                     #endif
-                    Text("压力或电量状态变化时会提醒你。免打扰时段不发送通知，也不会频繁重复提醒。")
+                    Text("压力或电量变化时提醒你，免打扰时段不发送。")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("定时提醒") {
@@ -122,7 +122,7 @@ struct AppSettingsView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("身体年龄参考") {
-                    Text("在趋势页查看心肺适能年龄参考。需要 Apple 健康中的 VO₂ max、出生日期和生理性别；资料不足时不会生成年龄。").font(.caption).foregroundStyle(.secondary)
+                    Text("在趋势页查看心肺适能年龄。需要 VO₂ max、出生日期和生理性别。").font(.caption).foregroundStyle(.secondary)
                 }
             }
     }

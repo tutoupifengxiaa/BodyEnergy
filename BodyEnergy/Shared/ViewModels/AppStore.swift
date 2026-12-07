@@ -312,12 +312,13 @@ final class AppStore: ObservableObject {
     private func mergedHourlyStress(_ local: [HourlyStress]) -> [HourlyStress] {
         guard let record = watchPressure else { return local }
         let prefersWatch = health.pressureMeasurement == record.measurement
-        let metric = health.pressureMeasurement?.metric ?? .sdnn
+        let metric = HRVMetric.sdnn
         let ordered = prefersWatch ? local + record.hourlyStress : record.hourlyStress + local
         var byHour: [Date: HourlyStress] = [:]
         for value in ordered where (value.hrvMetric ?? .sdnn) == metric &&
             value.hour.timeIntervalSince1970.isFinite && Calendar.current.isDateInToday(value.hour) &&
             value.hour <= .now && (0...100).contains(value.score) {
+            if value.heartRateEstimated == true, let existing = byHour[value.hour], existing.heartRateEstimated != true { continue }
             byHour[value.hour] = value
         }
         return byHour.values.sorted { $0.hour < $1.hour }

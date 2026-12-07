@@ -2,21 +2,63 @@ import Foundation
 import HealthKit
 
 extension HealthManager {
-    static func hourlyStress(from measurements: [PressureMeasurement], now: Date,
-                             calendar: Calendar) -> [HourlyStress] {
+    struct HourlyHeartRate: Equatable, Sendable {
+        var date: Date
+        var bpm: Double
+        var isSleeping: Bool
+    }
+
+    // Product rule, not a validated model: a sedentary heart rate 10 bpm above the
+    // one paired with the latest HRV reading moves the score by about 11 points (max 15).
+    static let hourlyHeartRateScale = 10.0
+    static let hourlyHeartRateMaxShift = 15.0
+
+    static func hourlyStress(from measurements: [PressureMeasurement], heartRates: [HourlyHeartRate] = [],
+                             now: Date, calendar: Calendar) -> [HourlyStress] {
         let analyzer = StressAnalyzer()
         let start = calendar.startOfDay(for: now)
-        let valid = measurements.filter {
-            $0.sampledAt >= start && $0.sampledAt <= now && analyzer.isValid(measurement: $0)
-        }
-        let metric = valid.max { $0.sampledAt < $1.sampledAt }?.metric
-        let grouped = Dictionary(grouping: valid.filter { $0.metric == metric }) {
+        let usable = measurements.filter { $0.sampledAt <= now && analyzer.isValid(measurement: $0) }
+        let metric = usable.max { $0.sampledAt < $1.sampledAt }?.metric
+        let anchors = usable.filter { $0.metric == metric }.sorted { $0.sampledAt < $1.sampledAt }
+        let grouped = Dictionary(grouping: anchors.filter { $0.sampledAt >= start }) {
             calendar.dateInterval(of: .hour, for: $0.sampledAt)?.start ?? $0.sampledAt
         }
-        return grouped.compactMap { hour, samples in
+        var hours = grouped.compactMap { hour, samples -> HourlyStress? in
             guard let score = median(samples.map { Double(analyzer.evaluate(measurement: $0).score) }) else { return nil }
             return HourlyStress(hour: hour, score: Int(score.rounded()), hrvMetric: samples.first?.metric)
-        }.sorted { $0.hour < $1.hour }
+        }
+        // Watch HRV arrives only every few hours, while sedentary heart rate is
+        // recorded every few minutes. Hours without HRV shift the latest HRV score
+        // (same sleep state) by the heart-rate change since that reading.
+        let measured = Set(hours.map(\.hour))
+        let byHour = Dictionary(grouping: heartRates.filter {
+            $0.date >= start && $0.date <= now && $0.bpm.isFinite
+                && EnergyConfig.default.heartRateValidRange.contains($0.bpm)
+        }) { calendar.dateInterval(of: .hour, for: $0.date)?.start ?? $0.date }
+        for (hour, samples) in byHour where !measured.contains(hour) {
+            let sleeping = samples.filter(\.isSleeping).count * 2 > samples.count
+            let end = min(now, hour.addingTimeInterval(3600))
+            guard let current = median(samples.filter { $0.isSleeping == sleeping }.map(\.bpm)),
+                  let anchor = anchors.last(where: { $0.sampledAt <= end && $0.isSleeping == sleeping }),
+                  let score = heartRateEstimate(anchor: anchor, currentBPM: current, heartRates: heartRates) else { continue }
+            hours.append(HourlyStress(hour: hour, score: score, hrvMetric: metric, heartRateEstimated: true))
+        }
+        return hours.sorted { $0.hour < $1.hour }
+    }
+
+    static func heartRateEstimate(anchor: PressureMeasurement, currentBPM: Double,
+                                  heartRates: [HourlyHeartRate]) -> Int? {
+        let base = StressAnalyzer().evaluate(measurement: anchor).score
+        // A 30-day backtest showed the heart-rate shift made sleep-hour estimates
+        // worse than repeating the last reading, so sleep hours repeat it.
+        if anchor.isSleeping { return base }
+        let reference = median(heartRates.filter {
+            $0.isSleeping == anchor.isSleeping && $0.date >= anchor.sampledAt.addingTimeInterval(-30 * 60)
+                && $0.date <= anchor.sampledAt.addingTimeInterval(5 * 60)
+        }.map(\.bpm)) ?? anchor.heartRateBPM
+        guard let reference else { return nil }
+        let shift = hourlyHeartRateMaxShift * tanh((currentBPM - reference) / hourlyHeartRateScale)
+        return Int((Double(base) + shift).rounded()).clamped(to: 0...100)
     }
 
     static func referenceHRVCalibration(_ reference: PressureMeasurement?, asOf date: Date,
@@ -83,12 +125,20 @@ extension HealthManager {
             calendar.startOfDay(for: $0.date)
         }
         let daily = days.values.compactMap { Self.median($0.map(\.value)) }
-        guard daily.count >= 7, let center = Self.median(daily) else { return nil }
+        // RMSSD has no default reference; it needs a full personal week.
+        guard metric == .sdnn || daily.count >= HRVBaseline.personalDays else { return nil }
+        let personal = Self.median(daily)
         // Each day has equal influence, including its ordinary within-day variation.
         let deviations = days.values.compactMap { day in
-            Self.median(day.map { abs(log($0.value / center)) })
+            personal.flatMap { center in Self.median(day.map { abs(log($0.value / center)) }) }
         }
-        let spread = max(StressAnalyzer.minimumLogSpread, (Self.median(deviations) ?? 0) * 1.4826)
+        let personalSpread = max(StressAnalyzer.minimumLogSpread, (Self.median(deviations) ?? 0) * 1.4826)
+        // New users start from the default SDNN reference and move toward their own
+        // median day by day, the same blend morning recovery uses (product rule).
+        let weight = Double(min(daily.count, HRVBaseline.personalDays)) / Double(HRVBaseline.personalDays)
+        let fallback = EnergyConfig.default.baselines.targetHRV
+        let center = exp((1 - weight) * log(fallback) + weight * log(personal ?? fallback))
+        let spread = (1 - weight) * HRVBaseline.fallbackLogSpread + weight * personalSpread
         return HRVBaseline(medianMS: center, logSpread: spread, dayCount: daily.count, hrvMetric: metric)
     }
 

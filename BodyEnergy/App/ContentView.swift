@@ -489,13 +489,14 @@ struct ContentView: View {
     private var hourlyStressCard: some View {
         let today = store.hourlyStress.filter { Calendar.current.isDateInToday($0.hour) }
         let scores = Dictionary(today.map { (Calendar.current.component(.hour, from: $0.hour), $0.score) }, uniquingKeysWith: { _, latest in latest })
-        let selected = selectedStressHour ?? today.last.map { Calendar.current.component(.hour, from: $0.hour) }
+        let selected = today.isEmpty ? nil : selectedStressHour ?? today.last.map { Calendar.current.component(.hour, from: $0.hour) }
         return VStack(alignment: .leading, spacing: 18) {
             Label("今日逐小时压力", systemImage: "chart.bar.xaxis")
                 .font(.headline)
             if let selected, let score = scores[selected] {
                 chartSummary(score: score,
-                             detail: String(format: "%02d:00–%02d:00", selected, selected + 1),
+                             detail: String(format: "%02d:00–%02d:00", selected, selected + 1)
+                                + (today.first { Calendar.current.component(.hour, from: $0.hour) == selected }?.heartRateEstimated == true ? " · 估算值" : ""),
                              tint: pressureChartTint(score), status: StressAnalyzer().level(for: score).title)
             } else if let selected {
                 chartSummary(score: nil,
@@ -523,7 +524,7 @@ struct ContentView: View {
                             (scores[hour].map { "压力 \($0) 分" } ?? "无采样"))
                 }, selectedID: selected, isHourly: true
             ) { selectedStressHour = $0 }
-            Text("\(scores.count) 个小时有采样 · 空白时段无记录")
+            Text("\(today.filter { $0.heartRateEstimated != true }.count) 个小时有 HRV 实测 · 其余为估算（清醒按心率，睡眠沿用上次）")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
             pressureActions

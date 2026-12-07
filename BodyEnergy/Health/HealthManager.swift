@@ -38,7 +38,9 @@ final class HealthManager: HealthManaging {
     private let healthStore: HKHealthStore
     private let calendar: Calendar
     private var observers: [HKObserverQuery] = []
-    private var cachedPressureContext: (date: Date, measurements: [PressureMeasurement], sdnnMeasurement: PressureMeasurement?)?
+    private var cachedPressureContext: (date: Date, measurements: [PressureMeasurement], allMeasurements: [PressureMeasurement],
+        sdnnMeasurement: PressureMeasurement?,
+        heartRates: [HourlyHeartRate])?
     private struct HeartbeatCacheKey: Hashable {
         let identifier: UUID
         let start: Date
@@ -322,14 +324,26 @@ final class HealthManager: HealthManaging {
     }
 
     func fetchTodayHourlyStress(now: Date = .now) async throws -> [HourlyStress] {
-        Self.hourlyStress(from: try await pressureMeasurements(now: now), now: now, calendar: calendar)
+        _ = try await pressureMeasurements(now: now)
+        // RMSSD is too sparse for an hourly chart; the chart always uses SDNN.
+        let sdnn = (cachedPressureContext?.allMeasurements ?? []).filter { $0.metric == .sdnn }
+        return Self.hourlyStress(from: sdnn, heartRates: cachedPressureContext?.heartRates ?? [],
+                                 now: now, calendar: calendar)
     }
 
     private func pressureMeasurements(now: Date) async throws -> [PressureMeasurement] {
         // AppStore fetches the current card and hourly chart with the same query time.
         if let cachedPressureContext, cachedPressureContext.date == now { return cachedPressureContext.measurements }
+        let context = try await loadPressureContext(now: now)
+        cachedPressureContext = (now, context.measurements, context.allMeasurements, context.sdnnMeasurement, context.heartRates)
+        return context.measurements
+    }
+
+    private func loadPressureContext(now: Date) async throws
+        -> (measurements: [PressureMeasurement], allMeasurements: [PressureMeasurement],
+            sdnnMeasurement: PressureMeasurement?, heartRates: [HourlyHeartRate]) {
         let dayStart = calendar.startOfDay(for: now)
-        guard let historyStart = calendar.date(byAdding: .day, value: -60, to: dayStart) else { return [] }
+        guard let historyStart = calendar.date(byAdding: .day, value: -60, to: dayStart) else { return ([], [], nil, []) }
         let historyPredicate = HKQuery.predicateForSamples(withStart: historyStart, end: now)
         let recentStart = now.addingTimeInterval(-36 * 3600)
         let recentPredicate = HKQuery.predicateForSamples(withStart: recentStart, end: now)
@@ -379,8 +393,22 @@ final class HealthManager: HealthManaging {
             $0.sampledAt <= now && $0.sampledAt.addingTimeInterval(StressAnalyzer.pressureSampleMaxAge) >= now
         } ?? false
         let measurements = useRMSSD ? rmssdMeasurements : sdnnMeasurements
-        cachedPressureContext = (now, measurements, sdnnMeasurements.max { $0.sampledAt < $1.sampledAt })
-        return measurements
+        let source = measurements.last?.sourceIdentifier
+        let heartUnit = HKUnit.count().unitDivided(by: .minute())
+        let hourlyHearts = heartSamples.compactMap { sample -> HourlyHeartRate? in
+            let sleeping = sleepIntervals.contains { $0.start <= sample.endDate && $0.end >= sample.endDate }
+            let context = (sample.metadata?[HKMetadataKeyHeartRateMotionContext] as? NSNumber)?.intValue
+            // Most sleep readings carry no "sedentary" context; during sleep only
+            // readings marked active are excluded. Awake hours still need sedentary.
+            let restful = sleeping ? context != HKHeartRateMotionContext.active.rawValue
+                : context == HKHeartRateMotionContext.sedentary.rawValue
+            guard restful, sample.sourceRevision.source.bundleIdentifier == source,
+                  (sample.metadata?[HKMetadataKeyWasUserEntered] as? NSNumber)?.boolValue != true,
+                  !exclusions.contains(where: { $0.start <= sample.endDate && $0.end >= sample.startDate }) else { return nil }
+            return HourlyHeartRate(date: sample.endDate, bpm: sample.quantity.doubleValue(for: heartUnit), isSleeping: sleeping)
+        }
+        return (measurements, sdnnMeasurements + rmssdMeasurements,
+                sdnnMeasurements.max { $0.sampledAt < $1.sampledAt }, hourlyHearts)
     }
 
     private struct PressureSample {
@@ -439,8 +467,10 @@ final class HealthManager: HealthManaging {
             let referenceBaseline = Self.referenceHRVCalibration(pressureReference, asOf: sampledAt,
                 metric: metric, sourceIdentifier: source, isSleeping: sleeping,
                 duration: observation.rmssd?.effectiveDurationSeconds, calendar: calendar)
-            guard let baseline = Self.personalHRVCalibration(from: history, asOf: sampledAt,
-                isSleeping: sleeping, calendar: calendar, metric: metric) ?? referenceBaseline else { return nil }
+            // Prefer whichever reference has more comparable days (the phone's can be longer).
+            guard let baseline = [Self.personalHRVCalibration(from: history, asOf: sampledAt,
+                isSleeping: sleeping, calendar: calendar, metric: metric), referenceBaseline]
+                .compactMap({ $0 }).max(by: { $0.dayCount < $1.dayCount }) else { return nil }
             let pairedHearts = heartSamples.filter {
                 $0.sourceRevision.source.bundleIdentifier == source
                     && $0.endDate >= observation.windowStart.addingTimeInterval(-5 * 60) && $0.endDate <= sampledAt

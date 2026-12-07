@@ -107,7 +107,7 @@ private struct ActivityRecordDetailView: View {
                 } else if record.kind != .checkIn {
                     Text("活动期间没有新的压力采样。").font(.caption).foregroundStyle(.secondary)
                 }
-                Text("仅关联此前 2 小时内的真实采样，不代表实时压力，也不能据此判断活动效果。")
+                Text("只关联此前 2 小时内的压力采样。")
                     .font(.caption).foregroundStyle(.secondary)
                 if let sampledAt = (after ?? before)?.date {
                     Divider()

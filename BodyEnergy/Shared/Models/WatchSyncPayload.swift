@@ -88,8 +88,7 @@ struct WatchSyncPayload: Codable, Equatable, Sendable {
 
     var availableHourlyStress: [HourlyStress] {
         guard stressAlgorithmVersion == StressSnapshot.algorithmVersion else { return [] }
-        let metric = availableStress?.hrvMetric ?? metrics?.health?.pressureMeasurement?.metric ?? .sdnn
-        return (hourlyStress ?? []).filter { ($0.hrvMetric ?? .sdnn) == metric }
+        return (hourlyStress ?? []).filter { ($0.hrvMetric ?? .sdnn) == .sdnn }
     }
 
     var availableMetrics: WatchKeyMetricsSnapshot? {

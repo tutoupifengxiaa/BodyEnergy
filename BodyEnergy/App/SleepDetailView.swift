@@ -79,7 +79,7 @@ struct SleepDetailView: View {
             }
             Text("已记录 \(history.recordedDays) / \(history.windowDays) 天 · 每日目标 \(String(format: "%.1f", history.targetSleepHours)) 小时")
                 .font(.caption).foregroundStyle(.secondary)
-            Text("至少 3 个有效日期估算睡眠债；作息规律需要相邻日期的入睡与醒来记录。小睡计入对应醒来日期，缺测日不按零睡眠计算。数值仅反映已记录的睡眠趋势。")
+            Text("睡眠债需要至少 3 天记录，作息规律需要相邻日期的入睡与醒来时间。缺测日不计入。")
                 .font(.caption).foregroundStyle(.secondary)
             Text("截至 \(AppDateTime.timestamp(history.asOf))")
                 .font(.caption).foregroundStyle(.secondary)

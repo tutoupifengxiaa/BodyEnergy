@@ -45,14 +45,14 @@ struct FitnessAgeView: View {
                 Text("实际年龄 \(reference.chronologicalAge) 岁").font(.caption).foregroundStyle(.secondary)
             } else {
                 Text("暂无年龄参考").font(.subheadline)
-                Text("需要最近 90 天的 VO₂ max、出生日期与生理性别。参考范围为 20–79 岁；资料不足或不适用时不估算。")
+                Text("需要最近 90 天的 VO₂ max、出生日期与生理性别，适用 20–79 岁。")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if let context = health.fitnessContext, let vo2 = context.vo2MaxMLKgMin, vo2.isFinite {
                 Text("VO₂ max \(vo2.formatted(.number.precision(.fractionLength(1)))) mL/kg/min").font(.caption).monospacedDigit()
                 if let source = context.sourceTitle { Text("来源 \(source)").font(.caption2).foregroundStyle(.secondary) }
             }
-            Text("对照 FRIEND 2015 研究的年龄组数据估算，仅供参考。这项数值只反映心肺适能，不代表整体身体年龄，也不能用于诊断。")
+            Text("对照 FRIEND 2015 年龄组数据，仅反映心肺适能，仅供参考。")
                 .font(.caption).foregroundStyle(.secondary)
             Link("查看参考研究与数据表", destination: URL(string: "https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0209897")!)
                 .font(.caption)

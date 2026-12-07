@@ -168,7 +168,6 @@ struct StressAnalyzer {
                   let measurement = snapshot.pressureMeasurement,
                   measurement.sampledAt <= now.addingTimeInterval(300),
                   measurement.sampledAt.addingTimeInterval(Self.pressureSampleMaxAge) >= now,
-                  measurement.baseline.dayCount >= 7,
                   isValid(measurement: measurement),
                   measurement.baseline.logSpread.isFinite, measurement.baseline.logSpread > 0 else { return nil }
             let reading = evaluate(measurement: measurement)
@@ -234,7 +233,7 @@ struct StressAnalyzer {
 
     func isValid(measurement: PressureMeasurement) -> Bool {
         guard measurement.baseline.metric == measurement.metric,
-              measurement.baseline.dayCount >= 7,
+              measurement.metric == .sdnn || !measurement.baseline.isProvisional,
               validHRV(measurement.hrvMS, metric: measurement.metric),
               validHRV(measurement.baseline.medianMS, metric: measurement.metric),
               measurement.baseline.logSpread.isFinite, measurement.baseline.logSpread > 0 else { return false }

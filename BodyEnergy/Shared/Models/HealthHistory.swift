@@ -99,6 +99,8 @@ struct HourlyStress: Codable, Equatable, Identifiable, Sendable {
     let hour: Date
     let score: Int
     var hrvMetric: HRVMetric? = nil
+    /// Estimated hour without HRV: heart-rate shift when awake, last reading when asleep.
+    var heartRateEstimated: Bool? = nil
 }
 
 struct SyncedPressureRecord: Codable, Equatable, Sendable {

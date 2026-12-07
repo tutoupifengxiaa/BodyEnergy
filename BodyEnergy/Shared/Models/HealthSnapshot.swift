@@ -3,6 +3,7 @@ import Foundation
 struct HRVBaseline: Codable, Equatable, Sendable {
     static let minimumLogSpread = 0.15
     static let fallbackLogSpread = 0.25
+    static let personalDays = 7
 
     var medianMS: Double
     var logSpread: Double
@@ -10,6 +11,8 @@ struct HRVBaseline: Codable, Equatable, Sendable {
     var hrvMetric: HRVMetric? = nil
 
     var metric: HRVMetric { hrvMetric ?? .sdnn }
+    /// SDNN starts from the default reference and becomes fully personal after 7 days.
+    var isProvisional: Bool { dayCount < Self.personalDays }
 
     var usualRangeMS: ClosedRange<Double> {
         let spread = max(Self.minimumLogSpread, logSpread)
